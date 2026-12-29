@@ -17,13 +17,13 @@ go build -ldflags "-s -w" -o ramqueue .
 ./ramqueue off                    # the way back: no new command is held in any session
 ```
 
-`on` copies the program to `~/.claude/ramqueue`, tries the hook once, and only then adds it to the settings. Each settings file is copied beside itself first. From then on nothing is to be done: sessions type their commands as before.
+`on` copies the program to `~/.claude/ramqueue`, tries the hook once, and only then adds it to the settings. Each settings file is copied beside itself first. `on --beside` holds nobody and only writes down what it would have said. From then on nothing is to be done: sessions type their commands as before.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `ramqueue dash` | the dashboard, http://127.0.0.1:4747 (`/?demo` shows invented runs). It listens on this Mac only |
+| `ramqueue dash` | the dashboard, http://127.0.0.1:4747 (`/?demo` shows invented runs). It listens on this Mac only; other accounts of the same Mac can open it too |
 | `ramqueue status` | who runs, who waits and why, what is free, what holds memory for nothing |
 | `ramqueue mine 30` | the Mac is yours for 30 minutes: nothing heavy starts, what is on goes to its end. `ramqueue mine 0` ends it |
 | `ramqueue run -- <command>` | for a big run: waits for a place; when memory gets tight it is stopped and starts again by itself (not a command of unknown kind, nor one that reads from a pipe). A server it leaves behind is ended |

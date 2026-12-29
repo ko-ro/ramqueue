@@ -171,8 +171,33 @@ func records(since float64) []Record {
 	return got
 }
 
-// isOn: "on" in the file mode; anything else and the hook lets everything through.
-func isOn() bool {
+// mode: "on"; "beside": the hook lets everything through and writes down what it would have said; anything else is "off".
+func mode() string {
 	b, _ := os.ReadFile(filepath.Join(dir, "mode"))
-	return strings.TrimSpace(string(b)) == "on"
+	if m := strings.TrimSpace(string(b)); m == "on" || m == "beside" {
+		return m
+	}
+	return "off"
+}
+
+// note writes down what the hook would have said beside another queue.
+func note(p *place, turn bool, why string, took time.Duration) error {
+	path := filepath.Join(dir, "beside.jsonl")
+	if i, err := os.Stat(path); err == nil && i.Size() > fileMax {
+		return nil // days are enough
+	}
+	row := map[string]any{"at": clock(), "turn": turn, "why": why, "ms": took.Milliseconds()}
+	if e := p.e; e != nil {
+		row["kind"], row["label"], row["cmd"], row["gb"], row["cores"], row["cls"] = e.Kind, e.Label, e.Cmd, e.GB, e.Cores, class[e.Cls]
+	}
+	b, err := toJSON(row)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	return errors.Join(err, f.Close())
 }

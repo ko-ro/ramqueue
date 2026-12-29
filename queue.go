@@ -464,6 +464,7 @@ func endLeftBehind(marks [][2]uint64) {
 type place struct {
 	cmd, cwd, to string // to: the state a place turns it into
 	alone        bool
+	beside       bool // only asks: takes no place, not even in the line
 	meter        meter
 	e            *Run
 	errors       int
@@ -535,6 +536,9 @@ func (p *place) try() (turn bool, why string, err error) {
 		e.Beat = at
 		left, st.Orphans = st.Orphans, nil
 		id, whys := st.next(now, at)
+		if p.beside {
+			defer func() { st.Runs = slices.DeleteFunc(st.Runs, func(r *Run) bool { return r.ID == e.ID }) }()
+		}
 		if id == e.ID {
 			e.State, e.Started = p.to, at
 			turn = true

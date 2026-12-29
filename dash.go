@@ -223,10 +223,7 @@ func (d *dash) look() (map[string]any, error) {
 	}
 	slices.Reverse(ended)
 	projects := slices.SortedFunc(maps.Keys(count), func(a, b string) int { return cmp.Or(count[b]-count[a], cmp.Compare(a, b)) })
-	mode, keep := "off", 1.0
-	if isOn() {
-		mode = "on"
-	}
+	keep := 1.0
 	if m.Person {
 		keep = 2
 	}
@@ -234,7 +231,7 @@ func (d *dash) look() (map[string]any, error) {
 	d.mu.Lock()
 	left, load := d.left, slices.Clone(d.pulse.Load)
 	d.mu.Unlock()
-	return map[string]any{"at": now, "mode": mode, "mine": st.Mine, "total": round(float64(d.meter.mac.size)/gb*gib, 2), "cpus": cores, "avail": round(m.Avail*gib, 2),
+	return map[string]any{"at": now, "mode": mode(), "mine": st.Mine, "total": round(float64(d.meter.mac.size)/gb*gib, 2), "cpus": cores, "avail": round(m.Avail*gib, 2),
 		"idle": round(m.Idle, 2), "keep": round(keep*gib, 2), "person": m.Person, "pressure": m.Pressure, "swap": round(m.Swap*gib, 2), "eff": eff, "heat": thermalLevel(),
 		"running": running, "waiting": waiting, "programs": d.programs(roots, load), "left": left, "history": d.history(now, on, day), "projects": append([]string{}, projects...),
 		"day": len(day), "ended": ended}, nil

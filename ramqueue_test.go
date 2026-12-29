@@ -341,8 +341,13 @@ func TestTheHook(t *testing.T) {
 	w.machine("")
 	w.equal(strings.Contains(w.hook("/usr", "npx jest --silent"), "deny"), false) // the same folder and kind
 	w.equal(asked("granted"), st.Ghosts[0].Asked)
-	w.write("mode", "off")
 	w.machine(`"avail":1`)
+	w.write("mode", "beside")
+	before := len(w.states())
+	w.equal(w.hook("/opt", "npx jest"), "") // held by nobody, and no place is taken
+	w.equal(len(w.states()), before)
+	w.contains(w.read("beside.jsonl"), `"turn":false`)
+	w.write("mode", "off")
 	w.equal(w.hook("/usr", "npx jest"), "")
 	os.Remove(w.path("watch.lock")) // ends the recorder
 	time.Sleep(3 * time.Second)
@@ -426,6 +431,9 @@ func TestOnAndOff(t *testing.T) {
 	once := w.read(settings)
 	w.equal(w.code(in("on")), 0)
 	w.equal(w.read(settings), once)
+	w.equal(w.code(in("on", "--beside")), 0)
+	w.equal(w.read("home/.claude/ramqueue/mode"), "beside\n")
+	w.equal(w.read(settings), once)
 	w.equal(w.code(in("off")), 0)
 	w.equal(same(), true) // the order of the fields and every value too
 	_, err := os.Stat(filepath.Join(home, ".claude", "ramqueue", "ramqueue"))
@@ -461,7 +469,8 @@ func TestTheDashboard(t *testing.T) {
 	}
 	w.until("it has numbers", func() bool {
 		_, body := ask("GET", "/data.json", "", nil)
-		return strings.Contains(body, `"kind":"unit"`)	})
+		return strings.Contains(body, `"kind":"unit"`)
+	})
 	code, body := ask("GET", "/", "", nil)
 	w.equal(code, 200)
 	w.contains(body, `const FIRST={"data":{`)

@@ -190,13 +190,25 @@ func changes(files []string, on bool) ([]change, error) {
 }
 
 func replaceFile(path string, data []byte, mode fs.FileMode) error {
-	if err := os.WriteFile(path+".tmp", data, mode); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), ".ramqueue-*") // a new file: nobody can have put a link there
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(path+".tmp", mode); err != nil {
+	defer os.Remove(f.Name()) // nothing is there any more when all went well
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Chmod(mode), f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(path+".tmp", path)
+	return os.Rename(f.Name(), path)
+}
+
+func newFile(path string, data []byte, mode fs.FileMode) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return errors.Join(err, f.Close())
 }
 
 // save: a settings file is copied beside itself before it is changed.
@@ -205,7 +217,7 @@ func save(todo []change) error {
 		mode := fs.FileMode(0o600)
 		if i, err := os.Stat(c.path); err == nil {
 			mode = i.Mode().Perm()
-			if err := os.WriteFile(c.path+time.Now().Format(".before-ramqueue-20060102-150405"), c.old, mode); err != nil {
+			if err := newFile(c.path+time.Now().Format(".before-ramqueue-20060102-150405.000"), c.old, mode); err != nil {
 				return err
 			}
 		} else if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
@@ -244,6 +256,10 @@ func works() error {
 }
 
 func installOn(files []string) error {
+	beside := len(files) > 0 && files[0] == "--beside"
+	if beside {
+		files = files[1:]
+	}
 	todo, err := changes(files, true)
 	if err != nil {
 		return err
@@ -283,10 +299,17 @@ func installOn(files []string) error {
 		back(mode, oldMode, noMode, 0o600)
 		return fmt.Errorf("%w: everything is back as it was, no settings changed", err)
 	}
+	what := "on"
+	if beside {
+		what = "beside: it only writes down what it would say"
+		if err := replaceFile(mode, []byte("beside\n"), 0o600); err != nil {
+			return err
+		}
+	}
 	if err := save(todo); err != nil {
 		return err
 	}
-	fmt.Printf("ramqueue is on; back: %s off\n", program)
+	fmt.Printf("ramqueue is %s; back: %s off\n", what, program)
 	return nil
 }
 

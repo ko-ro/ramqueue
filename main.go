@@ -23,6 +23,7 @@ import (
 const usageText = `usage:
   ramqueue on [settings.json …]       puts the hook into the settings of Claude Code (~/.claude/settings.json) and a copy of itself into
                                       ~/.claude/ramqueue; each settings file is copied beside itself first
+  ramqueue on --beside [settings …]   the same, but it holds nobody: it only writes down in beside.jsonl what it would have said
   ramqueue off [settings.json …]      the way back: no new command is held in any session
   ramqueue dash [port]                the dashboard, http://127.0.0.1:4747; /?demo shows invented runs
   ramqueue run -- <command…>          for the big runs: waits for a place, runs the command, gives back its exit code; is stopped and
@@ -123,14 +124,11 @@ func status() int {
 	}); err != nil {
 		return fail(err)
 	}
-	who, kept, mode := "away", "1 GB, 0 cores", "off"
+	who, kept := "away", "1 GB, 0 cores"
 	if now.Person {
 		who, kept = "at the Mac", "2 GB, 1 cores"
 	}
-	if isOn() {
-		mode = "on"
-	}
-	fmt.Printf("free: %.1f GB, %.1f of %d cores; pressure %d, swap %.1f GB; kept for the person (%s): %s; mode %s\n", now.Avail, now.Idle, cores, now.Pressure, now.Swap, who, kept, mode)
+	fmt.Printf("free: %.1f GB, %.1f of %d cores; pressure %d, swap %.1f GB; kept for the person (%s): %s; mode %s\n", now.Avail, now.Idle, cores, now.Pressure, now.Swap, who, kept, mode())
 	if st.Mine > at {
 		fmt.Printf("the person has the Mac for %.0f min more, nothing heavy starts (ramqueue mine 0 ends it)\n", math.Ceil((st.Mine-at)/60))
 	}
@@ -255,7 +253,8 @@ func hook(in io.Reader, out io.Writer) (code int) {
 			code = 1
 		}
 	}()
-	if !isOn() {
+	how := mode()
+	if how == "off" {
 		return 0
 	}
 	var call struct {
@@ -269,6 +268,15 @@ func hook(in io.Reader, out io.Writer) (code int) {
 	json.Unmarshal(call.Input["command"], &cmd)
 	if call.Cwd == "" {
 		call.Cwd, _ = os.Getwd()
+	}
+	if how == "beside" {
+		if _, waits, _ := judge(cmd); waits && !standsItself(cmd) {
+			startRecorder()
+			p, begun := place{cmd: cmd, cwd: call.Cwd, to: "granted", beside: true}, time.Now()
+			turn, why := p.look()
+			note(&p, turn, why, time.Since(begun))
+		}
+		return 0
 	}
 	answer := map[string]any{"hookEventName": "PreToolUse"}
 	deny := func(why string) { answer["permissionDecision"], answer["permissionDecisionReason"] = "deny", why }
