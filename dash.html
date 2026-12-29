@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ramqueue</title>
+<style>
+:root{--bg:#0b1e27;--up:#132c38;--line:#234250;--ink:#e3edf0;--soft:#8fabb6;--calm:#58b0ff;--warm:#f3c44f;--hot:#ff7059;--test:#4fd1a5;--on:#0b1e27;--sans:ui-sans-serif,system-ui,-apple-system,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:13.5px/1.45 var(--mono);font-variant-numeric:tabular-nums;padding:26px clamp(14px,2.6vw,44px) 44px;max-width:1680px;margin:auto}
+.soft{color:var(--soft)}.hot{color:var(--hot)}.warm{color:var(--warm)}b{font-weight:650}
+header{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:baseline;margin-bottom:34px}#facts{display:flex;flex-wrap:wrap;gap:6px 34px;flex:1 0 100%;order:3}#facts b{color:var(--ink);font-size:17px}h1{font-size:clamp(20px,2vw,28px);line-height:1.25;font-weight:650;letter-spacing:-.03em;flex:1 1 560px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}:focus-visible{outline:2px solid var(--calm);outline-offset:3px}
+h2{font-size:15px;font-weight:650}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px}
+.head{display:flex;justify-content:space-between;align-items:end;margin-bottom:12px}.big{font-size:44px;line-height:1;font-weight:650;letter-spacing:-.05em}.big small{font-size:15px;font-weight:400;letter-spacing:0;color:var(--soft)}
+.cores{display:flex;gap:5px;height:104px}.cores div{flex:1;background:var(--up);border-radius:3px;position:relative;overflow:hidden}.cores i{position:absolute;inset:auto 0 0;transition:height .5s}.cores .gap{flex:0 0 12px;background:none}
+.under{display:flex;margin-top:6px;color:var(--soft);justify-content:space-between}
+.mem{display:flex;height:104px;background:var(--up);border-radius:3px;overflow:hidden}.mem div{transition:width .6s;padding:9px 0 0 11px;white-space:nowrap;overflow:hidden;color:var(--on);line-height:1.35}.mem div:last-child{color:var(--ink)}
+svg .area{fill:var(--up)}svg{display:block;width:100%;height:120px;margin-top:18px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:56px;margin-top:44px;align-items:start}
+.prog{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:9px 20px;align-items:center;margin-top:14px}
+.prog>button{text-align:left;color:var(--soft)}.prog>button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
+.prog span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.val{display:grid;grid-template-columns:38px 1fr;gap:8px;align-items:center}.val i{display:block;height:10px;border-radius:2px;min-width:1px}
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0 22px}.counts div{border-top:3px solid var(--c);padding-top:9px}.counts b{display:block;font-size:26px;line-height:1.15;letter-spacing:-.04em}.counts .zero b{color:var(--soft);font-weight:400}
+.line{display:grid;grid-template-columns:9px minmax(0,15ch) minmax(0,1fr) minmax(0,1.15fr) 8ch;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.line>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.line>i{height:9px;border-radius:2px;background:var(--c)}.line>:last-child{text-align:right}
+.line .to{display:grid;grid-template-columns:minmax(20px,1fr) auto;gap:10px;align-items:center}.to u{height:6px;border-radius:2px;background:var(--up);overflow:hidden}.to u i{display:block;height:100%;background:var(--c)}#left{margin-top:26px}
+@media(max-width:1000px){.two,.main{grid-template-columns:minmax(0,1fr);gap:34px}.main{margin-top:34px}}
+@media(max-width:640px){.line{grid-template-columns:9px minmax(0,1fr) minmax(0,1fr) 7ch;gap:4px 10px}.line>:nth-child(4){grid-column:2/-1;grid-row:2}.prog{gap:9px 12px}.cores{gap:3px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Mono: black, soft panels, everything white until something is wrong */
+:root{--bg:#000;--up:#232323;--line:#2b2b2b;--ink:#fafafa;--soft:#9b9b9b;--calm:#f2f2f2;--warm:#ffb224;--hot:#ff2e55;--test:#8b8b8b;--on:#000}
+body{font-family:var(--sans);font-size:14px}h1{letter-spacing:-.035em;font-size:clamp(22px,2.3vw,33px)}.big{letter-spacing:-.055em;font-size:52px}
+section{background:#0d0d0d;border-radius:24px;padding:26px}:is(.two,.main){gap:14px;align-items:stretch}.main{margin-top:14px}
+.cores div{border-radius:8px}.mem{gap:3px;background:none;border-radius:16px}.mem div:last-child{background:var(--up)!important}
+svg .area{fill:var(--s);opacity:.1}:is(.val i,.to u,.to u i,.line>i){border-radius:99px}.val i{height:8px}
+
+@media(max-width:640px){section{padding-left:14px;padding-right:14px}}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 28px;margin-bottom:22px}#mine{grid-column:2;grid-row:1/3;align-self:center;display:flex;flex-wrap:wrap;gap:8px;align-items:center}#mine[hidden]{display:none}#mine button{background:var(--up);border-radius:99px;padding:8px 15px}#mine button:hover{background:#383838}#mine span{margin-right:6px}#busiest{margin-top:4px;min-height:1.45em;font-size:15px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}.three section{padding:18px 26px}.three .head{align-items:baseline;margin:0}.three .big{font-size:30px}.three svg{height:52px;margin:10px 0 8px}.two svg{height:96px}
+#temps path.spot{fill:none;stroke:var(--soft);stroke-width:1;opacity:.75}
+@media(max-width:900px){header{display:block}#mine{margin-top:14px}}
+@media(max-width:640px){.three{grid-template-columns:minmax(0,1fr)}.three section{padding:16px 14px}}
+</style>
+<header><h1 id="say">Reading the Mac</h1><p id="busiest" class="soft"></p><div id="mine" hidden></div></header>
+<div class="two">
+<section><div class="head"><h2>Processor</h2><span class="big" id="cpu"></span></div><div class="cores" id="cores"></div><div class="under"><span id="effl"></span><span id="perfl"></span></div><svg id="load" preserveAspectRatio="none" role="img" aria-label="Processor load, last 2 minutes"></svg><div class="under"><span>2 min ago</span><span>now</span></div></section>
+<section><div class="head"><h2>Memory</h2><span class="big" id="ram"></span></div><div class="mem" id="mem"></div><div class="under"><span>0</span><span id="total"></span></div><svg id="mload" preserveAspectRatio="none" role="img" aria-label="Memory in use, last 2 minutes"></svg><div class="under"><span>2 min ago</span><span>now</span></div></section>
+</div>
+<div class="three"><section><div class="head"><h2>Temperature</h2><span class="big" id="tempv"></span></div><svg id="temps" preserveAspectRatio="none" role="img" aria-label="Processor temperature, last 2 minutes"></svg><p class="soft" id="tempt"></p></section><section><div class="head"><h2>Fans</h2><span class="big" id="fanv"></span></div><svg id="fans" preserveAspectRatio="none" role="img" aria-label="Speed of the fans, last 2 minutes"></svg><p class="soft" id="fant"></p></section><section><div class="head"><h2>Swap</h2><span class="big" id="swapv"></span></div><svg id="swaps" preserveAspectRatio="none" role="img" aria-label="Swap in use, last 2 minutes"></svg><p class="soft" id="swapt"></p></section></div>
+<div class="main">
+<section><h2>By program</h2><div class="prog" id="prog"></div><div id="left" class="soft"></div></section>
+<section><h2>Tests and builds</h2><div id="board"></div></section>
+</div>
+<script>
+const $=id=>document.getElementById(id),DEMO=new URLSearchParams(location.search).has('demo');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),f1=x=>x.toFixed(1);
+const long=s=>s<60?Math.max(0,Math.round(s))+' s':s<3600?Math.round(s/60)+' min':f1(s/3600)+' h',hm=t=>new Date(t*1000).toTimeString().slice(0,5);
+const KIND={unit:'unit tests',int:'database tests',browser:'browser tests','browser-all':'all browser tests',typecheck:'type check',check:'full check',other:'other run'},kind=r=>KIND[r.kind]||r.kind;
+const where=r=>(r.where+(r.folder&&!r.where.endsWith(r.folder)?' / '+r.folder:'')).replace(/^([a-z]{2,6})-(\d+)-/,(_,a,n)=>a.toUpperCase()+'-'+n+' ');
+const heat=k=>k>.9?'var(--hot)':k>.7?'var(--warm)':'var(--calm)';
+let last=null,busyNow=null,sort='gb';
+
+function pulse(p){const n=p.cores.length;if(!n)return;const eff=last?last.eff:0,box=$('cores');
+  if(box.dataset.n!==n+'/'+eff){box.dataset.n=n+'/'+eff;box.innerHTML=p.cores.map((_,i)=>(i&&i===eff?'<div class="gap"></div>':'')+'<div data-c><i></i></div>').join('')}
+  box.querySelectorAll('[data-c]').forEach((e,i)=>{const v=p.cores[i];e.firstChild.style.cssText='height:'+100*v+'%;background:'+heat(v);e.title='core '+i+': '+Math.round(100*v)+'%'});
+  const busy=p.cores.reduce((a,b)=>a+b,0),mean=l=>Math.round(100*l.reduce((a,b)=>a+b,0)/l.length)+'%';
+  $('cpu').innerHTML=Math.round(100*busy/n)+'% <small>'+f1(busy)+' of '+n+' cores</small>';
+  if(eff){$('effl').textContent=eff+' efficiency cores, '+mean(p.cores.slice(0,eff));// all fast cores at zero while the others are full: macOS has taken them off, seen with an almost empty battery
+    const off=Math.max(...p.cores.slice(eff))<.01&&Math.min(...p.cores.slice(0,eff))>.9;$('perfl').innerHTML=off?'<span class="warm">performance cores switched off by macOS</span>':(n-eff)+' performance cores, '+mean(p.cores.slice(eff))}
+  busyNow=p.load.slice(-5).reduce((a,b,_,l)=>a+b/l.length,0);spark($('load'),p.load,n);if(last&&p.held)spark($('mload'),p.held,last.total);vitals(p)}
+let temp=null;
+function vitals(p){const ok=v=>v&&v.length&&v.at(-1)!=null,none=(id)=>{$(id+'v').innerHTML='<small>no sensor</small>'};
+  if(ok(p.temp)){const t=temp=p.temp.at(-1),s=p.spot.at(-1),c=t>=100?'var(--hot)':t>=90?'var(--warm)':'var(--calm)',y=v=>119-118*Math.max(0,Math.min(1,(v-30)/85));
+    $('tempv').textContent=t+'°C';$('tempt').textContent='hottest spot '+s+'°, thin line';spark($('temps'),p.temp,115,30,c);
+    if(p.spot.length>1)$('temps').insertAdjacentHTML('beforeend','<path class="spot" vector-effect="non-scaling-stroke" d="M'+p.spot.map((v,i)=>(120-p.spot.length+i)+' '+y(v)).join('L')+'"/>')}else none('temp');
+  if(ok(p.fan)){const f=p.fan.at(-1);$('fanv').innerHTML=f+' <small>rpm</small>';$('fant').textContent=Math.round(100*f/p.full)+'% of full speed';spark($('fans'),p.fan,p.full,0,'var(--calm)')}else none('fan');
+  if(ok(p.swap)){const w=p.swap.at(-1),g=w-p.swap[0];$('swapv').innerHTML=f1(w)+' <small>GB</small>';$('swapt').textContent=Math.abs(g)<.1?'steady':(g>0?'grew ':'fell ')+f1(Math.abs(g))+' GB in '+long(p.swap.length);spark($('swaps'),p.swap,Math.max(4,1.25*Math.max(...p.swap)),0,g>=1?'var(--warm)':'var(--calm)')}else none('swap')}
+function spark(s,v,max,min=0,tone){const x=i=>120-v.length+i;s.setAttribute('viewBox','0 0 119 120');const pts=v.map((y,i)=>x(i)+' '+(119-118*Math.max(0,Math.min(1,(y-min)/(max-min)))));
+  s.innerHTML=v.length<2?'':'<path d="M'+pts.join('L')+'L119 120L'+x(0)+' 120Z" class="area" style="--s:'+(tone||heat(v.at(-1)/max))+'"/><path d="M'+pts.join('L')+'" style="fill:none;stroke:'+(tone||heat(v.at(-1)/max))+';stroke-width:1.5" vector-effect="non-scaling-stroke"/>'}
+
+const calm={now:'',next:'',since:0,mean:{},top:null,at:0};
+function verdict(d){const used=busyNow??d.cpus-d.idle,t=Date.now()/1000;
+  const s=d.pressure>1?'<span class="hot">Memory is short</span>':used/d.cpus>.7?'<span class="warm">The processor is loaded</span>':d.heat>0||temp>=90?'<span class="warm">The Mac is hot</span>':'The Mac is calm';
+  if(s!==calm.next){calm.next=s;calm.since=t}
+  if(!calm.now||(s!==calm.now&&t-calm.since>=10)){calm.now=s;$('say').innerHTML=s}
+  const key=d.pressure>1?'gb':'cores',m=calm.mean,seen=d.programs.filter(p=>!/^(Everything|Kernel)/.test(p.name)),by=Object.fromEntries(seen.map(p=>[p.name,p[key]]));
+  if(calm.key!==key){calm.key=key;calm.mean=by;calm.top=null}else for(const n of new Set([...Object.keys(m),...Object.keys(by)]))m[n]=(m[n]??by[n])*.93+(by[n]||0)*.07;
+  const best=Object.keys(calm.mean).sort((a,b)=>calm.mean[b]-calm.mean[a])[0];
+  if(best&&best!==calm.top&&(!calm.top||(t-calm.at>15&&calm.mean[best]>1.25*(calm.mean[calm.top]||0)))){calm.top=best;calm.at=t;$('busiest').textContent=(key==='gb'?'Holds the most memory: ':'Uses the processor most: ')+best}}
+
+// "Give me the Mac": nothing heavy starts for so long
+let mineShown='';
+function mine(d){const box=$('mine');box.hidden=d.mine==null||d.mode!=='on';if(box.hidden)return;
+  const on=d.mine>Date.now()/1000,now=on?'on'+d.mine:'off';if(now===mineShown)return;mineShown=now;
+  box.innerHTML=on?'<span>The Mac is yours until <b>'+hm(d.mine)+'</b>, new tests wait</span><button data-more="15">+15 min</button><button data-m="0">End now</button>'
+   :'<span class="soft">Give me the Mac for</span>'+[[15,'15 min'],[30,'30 min'],[60,'1 h'],[120,'2 h']].map(([m,t])=>'<button data-m="'+m+'">'+t+'</button>').join('')}
+async function keepMac(minutes){if(DEMO){last.mine=demoMine=minutes?Date.now()/1000+minutes*60:0;return mine(last)}
+  try{const r=await fetch('mine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({minutes})});if(!r.ok)throw r.status;last.mine=(await r.json()).mine;mine(last)}catch(e){console.error(e);mineShown='';$('mine').innerHTML='<span class="hot">Not saved, the queue did not answer</span>'}}
+let demoMine=0;
+$('mine').onclick=e=>{const b=e.target.dataset;if(b.m)keepMac(+b.m);else if(b.more)keepMac(Math.min(480,(last.mine-Date.now()/1000)/60+15))};
+
+function draw(d){last=d;mine(d);const R=d.running,W=d.waiting.filter(r=>!r.stops),S=d.waiting.filter(r=>r.stops),used=d.total-d.avail,tests=Math.min(used,R.reduce((a,r)=>a+r.mem,0));
+  verdict(d);
+  const k=used/d.total,pc=x=>100*x/d.total+'%';$('ram').innerHTML=Math.round(100*k)+'% <small>'+f1(used)+' of '+Math.round(d.total)+' GB</small>';$('total').textContent=Math.round(d.total)+' GB';
+  const seg=(v,c,t)=>'<div style="width:'+pc(v)+(v/d.total<.06?';padding:0':'')+';background:'+c+'" title="'+t+' '+f1(v)+' GB">'+(v/d.total<.06?'':'<b>'+f1(v)+'</b><br>'+t)+'</div>';
+  $('mem').innerHTML=seg(used-tests,d.pressure>1?'var(--hot)':'var(--calm)','programs')+(tests>.05?seg(tests,'var(--test)','tests'):'')+seg(d.avail,'none','free');
+  programs(d);
+  // one line for one run; what ended is put together when it is the same run again and again
+  const place=r=>{const t=/^[a-z]{2,6}-\d+/i.exec(r.where),f=r.folder&&r.folder!==r.where?r.folder:'';return(t?t[0].toUpperCase():r.where)+(f?' '+f:t?r.where.slice(t[0].length).replace(/-/g,' '):'')};
+  const row=(c,r,text,gb)=>'<div class="line" style="--c:'+c+'" title="'+esc(kind(r)+', '+where(r)+(r.cmd?'\n'+r.cmd:''))+'"><i></i><b>'+esc(kind(r))+'</b><span class="soft">'+esc(place(r))+'</span><span>'+text+'</span><span class="soft">'+gb+'</span></div>';
+  const left=r=>{const l=r.min*60-r.for;return r.state==='stopping'?'pausing':r.state==='granted'?'starts now':l>0?long(l)+' left':'over the usual time'};
+  const G=new Map();for(const r of d.ended){const bad=r.exit?'failed':r.stopped&&r.src==='queue'?'stopped for memory':'',id=[r.kind,r.where,r.folder,bad].join('|'),g=G.get(id)||{r,bad,n:0,gb:0};g.n++;g.gb=Math.max(g.gb,r.gb);G.set(id,g)}
+  const count=(n,name,c)=>'<div class="'+(n?'':'zero')+'" style="--c:'+c+'"><b>'+n+'</b><span class="soft">'+name+'</span></div>';
+  $('board').innerHTML='<div class="counts">'+count(R.length,'running','var(--test)')+count(W.length,'waiting','var(--warm)')+count(S.length,'paused','var(--hot)')+count(d.day,'done in 24 h','var(--line)')+'</div>'
+   +R.map(r=>row('var(--test)',r,'<span class="to"><u><i style="width:'+(r.state==='granted'?0:Math.min(100,100*r.for/(r.min*60||1)))+'%"></i></u>'+left(r)+'</span>',f1(r.mem)+' GB')).join('')
+   +W.map(r=>row('var(--warm)',r,esc(r.why||'starts next'),f1(r.gb)+' GB')).join('')
+   +S.map(r=>row('var(--hot)',r,'paused, memory was short',f1(r.gb)+' GB')).join('')
+   +[...G.values()].slice(0,Math.max(3,9-R.length-W.length-S.length)).map(g=>row('var(--line)',g.r,(g.bad?'<span class="hot">'+g.bad+'</span> ':'')+hm(g.r.at)+(g.n>1?', '+g.n+' times':', took '+long(g.r.min*60)),f1(g.gb)+' GB')).join('');
+  const l=d.left.reduce((a,x)=>a+x.gb,0);$('left').innerHTML=l>=1?'Idle but still holding memory: '+d.left.slice(0,4).map(x=>esc(x.what+' '+x.whose)).join(', ')+', '+f1(l)+' GB together':''}
+function programs(d){const last1=p=>/^Everything/.test(p.name),P=[...d.programs].sort((a,b)=>last1(a)-last1(b)||b[sort]-a[sort]),mc=Math.max(1,...P.map(p=>p.cores)),mg=Math.max(1,...P.map(p=>p.gb));
+  const val=(v,m,c)=>'<div class="val"><span>'+f1(v)+'</span><i style="width:'+100*v/m+'%;background:'+c+'"></i></div>',had=document.activeElement?.dataset?.s;
+  $('prog').innerHTML='<span class="soft">program</span><button data-s="cores" aria-pressed="'+(sort==='cores')+'">CPU, cores</button><button data-s="gb" aria-pressed="'+(sort==='gb')+'">Memory, GB</button>'+P.map(p=>{const t=p.name.startsWith('Test runs')?'var(--test)':'var(--calm)';return'<span title="'+esc(p.name+(p.count?', '+p.count+' processes':''))+'">'+esc(p.name)+'</span>'+val(p.cores,mc,t)+val(p.gb,mg,t)}).join('');
+  if(had)document.querySelector('[data-s="'+had+'"]').focus()}
+$('prog').onclick=e=>{const s=e.target.dataset.s;if(s){sort=s;programs(last)}};
+const dl=[];function demoPulse(){const t=Date.now()/1000,c=Array.from({length:12},(_,i)=>Math.max(.05,Math.min(1,(i<6?.62:.9)+.22*Math.sin(t/3+i*2)+.1*Math.sin(t*1.7+i))));if(!dl.length)for(let i=0;i<119;i++)dl.push(4+i/22+Math.sin(i/6)*1.3);dl.push(c.reduce((a,b)=>a+b,0));if(dl.length>120)dl.shift();return{cores:c,load:dl,held:dl.map((_,i)=>19+i/20+Math.sin(i/9)*.6),full:5777,temp:dl.map((_,i)=>Math.round(70+i/8+3*Math.sin(i/7))),spot:dl.map((_,i)=>Math.round(84+i/8+4*Math.sin(i/5))),fan:dl.map((_,i)=>1458+i*16),swap:dl.map((_,i)=>1+i/300)}}
+function demo(){const now=Date.now()/1000,t=now%60,run=(project,where,kind,mem,gb,cpu,f,min,why,stops)=>({project,where,folder:'',kind,cmd:'',state:why?'waiting':'running',mem,gb,cpu,min,for:f+t,why:why||'',stops:stops||0});
+  const R=[run('shop','shop-12-new-checkout','browser',6.6+Math.sin(t/4)*.4,8.5,3.4,190,7),run('payments','refunds','unit',3.4+Math.sin(t/6)*.3,4.2,2.6,45,3),run('docs','docs','build',1.2,1.4,.9,8,1.6)],held=R.reduce((a,r)=>a+r.mem,0);
+  return{at:now,mode:'on',mine:demoMine,total:36,cpus:12,eff:6,heat:0,avail:22-held,idle:2.8,keep:2,pressure:1,swap:1.2,day:214,running:R,waiting:[run('payments','invoices','unit',0,9,0,72,3,'needs 9.0 GB, 5.9 free'),run('shop','shop-15-emails','int',0,3.9,0,20,2,'needs 3.0 cores, 2.8 idle'),run('docs','search-index','browser',0,3.1,0,240,4,'waits until memory is calm',1)],
+   programs:[['Test runs and builds',held,6.9],['Google Chrome',4.8,1.1],['Docker',4.1,.5],['Claude Code',3.6,.3],['Visual Studio Code',1.4,.2],['macOS itself',1.2,.1],['Everything small',.9,.1]].map(([name,gb,cores])=>({name,gb,cores,count:1})),left:[{what:'server',whose:'shop-9-old-branch',gb:.4,why:''}],
+   ended:[['refunds','unit',4.4,3.6,1,200],['shop-12-new-checkout','browser',6.9,5,0,300],['docs','typecheck',1.3,1,0,660],['invoices','unit',9.6,7,0,780]].map(([where,kind,gb,min,exit,ago])=>({where,folder:'',kind,gb,min,exit,at:now-ago}))}}
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};let misses=0;
+async function turn(){try{draw(DEMO?demo():await get('data.json'));misses=0}catch(e){console.error(e);if(++misses>2)calm.now='',$('say').innerHTML='<span class="hot">No answer from dash.py, start it again: python3 dash.py</span>'}setTimeout(turn,document.hidden?10000:2000)}
+async function tick(){try{pulse(DEMO?demoPulse():await get('pulse.json'))}catch(e){console.error(e)}setTimeout(tick,document.hidden?10000:1000)}
+const FIRST=/*first*/null;
+try{const c=JSON.parse(sessionStorage.calm||'null');if(!DEMO&&c&&Date.now()/1000-c.saved<60){Object.assign(calm,c);$('say').innerHTML=c.now;$('busiest').textContent=c.text}}catch{}
+onpagehide=()=>{try{sessionStorage.calm=JSON.stringify({...calm,text:$('busiest').textContent,saved:Date.now()/1000})}catch{}};
+if(FIRST&&!DEMO){last=FIRST.data;pulse(FIRST.pulse);draw(FIRST.data);setTimeout(tick,1000);setTimeout(turn,2000)}else tick().then(turn);
+</script></html>
