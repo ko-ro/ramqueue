@@ -1,0 +1,104 @@
+package main
+
+import (
+	"bufio"
+	"compress/gzip"
+	"encoding/json"
+	"maps"
+	"os"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+// The answers of ramqueue.py to the questions of its own tests and to made-up states: testdata/record.py.
+func TestDecidesLikePython(t *testing.T) {
+	raw, err := os.Open("testdata/decisions.json.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	z, err := gzip.NewReader(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, count, wrong := bufio.NewScanner(z), map[string]int{}, 0
+	lines.Buffer(nil, 1<<24)
+	for lines.Scan() {
+		var c struct {
+			What, Turn, Kind, Project string
+			St, After                 State
+			M                         Moment
+			Now, Until                float64
+			Dead                      []int
+			Why                       map[string]string
+			E                         *Run
+			Run                       bool
+			Sums                      []uint32
+			Texts                     []string
+			Records                   []Record
+			Folder                    *string
+			Plan                      Plan
+		}
+		if err := json.Unmarshal(lines.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		count[c.What]++
+		var got, want any = &c.St, &c.After
+		switch c.What {
+		case "tick":
+			c.St.tick(c.M, c.Now, func(pid int, _ uint64) bool { return !slices.Contains(c.Dead, pid) })
+		case "next":
+			turn, why := c.St.next(c.M, c.Now)
+			got, want = []any{turn, why}, []any{c.Turn, c.Why}
+			if turn == c.Turn && maps.Equal(why, c.Why) {
+				continue
+			}
+		case "enter":
+			c.St.enter(c.E, c.Now, c.Run)
+		case "keep":
+			c.St.keep(c.Until, c.Now)
+		case "estimate":
+			got, want = estimate(c.Kind, c.Sums, c.Texts, c.Project, c.Records, c.Folder), c.Plan
+		default:
+			t.Fatal(c.What)
+		}
+		a, _ := json.Marshal(got)
+		b, _ := json.Marshal(want)
+		var x, y any
+		json.Unmarshal(a, &x)
+		json.Unmarshal(b, &y)
+		if !reflect.DeepEqual(empty(x), empty(y)) {
+			if wrong++; wrong <= 5 {
+				t.Errorf("%s\n go     %s\n python %s", c.What, a, b)
+			}
+		}
+	}
+	if err := lines.Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(count, "wrong:", wrong)
+	for _, what := range []string{"tick", "next", "enter", "keep", "estimate"} {
+		if count[what] == 0 {
+			t.Error("no case of", what)
+		}
+	}
+}
+
+// empty makes an empty list and none the same.
+func empty(x any) any {
+	switch v := x.(type) {
+	case []any:
+		if len(v) == 0 {
+			return nil
+		}
+		for i := range v {
+			v[i] = empty(v[i])
+		}
+	case map[string]any:
+		for k := range v {
+			v[k] = empty(v[k])
+		}
+	}
+	return x
+}
