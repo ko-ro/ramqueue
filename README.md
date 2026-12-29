@@ -35,7 +35,7 @@ go build -ldflags "-s -w" -o ramqueue .
 
 Two more things it does: a `jest` call without a worker flag gets `--maxWorkers=4`, and jest or vitest inside `node -e` is refused, because every worker would start the whole run again.
 
-Change the file, build, and type `./ramqueue on` again.
+Rules of your own need no build: one a line in `~/.claude/ramqueue/rules`, see the top of [ownrules.go](ownrules.go).
 
 ## How it decides
 

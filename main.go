@@ -226,6 +226,9 @@ var plainRun = regexp.MustCompile(`^[ \t]*(\S*ramqueue)[ \t]+run(?:[ \t]+--alone
 
 // standsItself: one plain command that is "ramqueue run" and nothing else stands in the line by itself, without the nine minutes.
 func standsItself(cmd string) bool {
+	if named := byOurName(cmd); named != cmd {
+		return plainRun.MatchString(named)
+	}
 	m := plainRun.FindStringSubmatch(cmd)
 	if m == nil {
 		return false

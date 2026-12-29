@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +26,10 @@ const (
 	limit = 2               // heavy runs at once while the queue itself fails
 )
 
-func say(format string, a ...any) { fmt.Fprintf(os.Stderr, "[ramqueue] "+format+"\n", a...) }
+// ourName stands before what we say; a wrapper with a name of its own sets RAMQUEUE_NAME.
+var ourName = cmp.Or(os.Getenv("RAMQUEUE_NAME"), "ramqueue")
+
+func say(format string, a ...any) { fmt.Fprintf(os.Stderr, "["+ourName+"] "+format+"\n", a...) }
 
 // ---- processes
 

@@ -1,6 +1,6 @@
 package main
 
-// What is heavy, and what a command is. Change the patterns here to fit your tools.
+// What is heavy, and what a command is. Patterns of your own need no change here: ownrules.go.
 //
 //   - Heavy: a whole test suite (jest, vitest, npm/pnpm/yarn test, go test), an install, a build or type check of a whole project, a
 //     playwright run. It waits for a place.
@@ -61,7 +61,7 @@ func holdsSlot(p *Proc) bool {
 	if watcher.MatchString(p.Args) {
 		return false // it never ends
 	}
-	return runningGo.MatchString(p.Args) || p.Comm == "node" && runningNode.MatchString(" "+p.Args) && !strings.Contains(p.Args, "jest-worker")
+	return runningGo.MatchString(p.Args) || p.Comm == "node" && (runningNode.MatchString(" "+p.Args) || own("process", p.Args)) && !strings.Contains(p.Args, "jest-worker")
 }
 
 // dataSpans: heredoc bodies fed to anything but a shell are text, not commands. Only a heredoc whose end line is found counts, and only
@@ -114,6 +114,11 @@ func isFast(script string) bool { return strings.HasSuffix(script, ":fast") }
 // heavyBuild: a tsc of a whole project, a build or a browser run.
 func heavyBuild(cmd string) bool {
 	data := dataSpans(cmd)
+	for _, re := range ownRules()["heavy"] {
+		if slices.ContainsFunc(re.FindAllStringIndex(cmd, -1), func(m []int) bool { return !within(data, m[0]) }) {
+			return true
+		}
+	}
 	for _, m := range buildScript.FindAllStringSubmatchIndex(cmd, -1) {
 		if !within(data, m[0]) && !(m[2] >= 0 && isFast(cmd[m[2]:m[3]])) {
 			return true
@@ -145,7 +150,7 @@ func callsSuite(cmd string) bool {
 // heavySuite: a whole test suite or an install. Each command of the line for itself: a test file named in one does not make another light.
 func heavySuite(cmd string) bool {
 	return slices.ContainsFunc(cmdEnd.Split(strings.ReplaceAll(cmd, "\\\n", " "), -1), func(part string) bool {
-		return callsSuite(part) && !targeted.MatchString(part)
+		return callsSuite(part) && !targeted.MatchString(part) && !own("light", part)
 	})
 }
 
@@ -160,7 +165,7 @@ func withoutMessages(cmd string) string {
 	var out strings.Builder
 	from, quote := 0, byte(0)
 	part := func(to int) {
-		if x := cmd[from:to]; !message.MatchString(x) {
+		if x := cmd[from:to]; !message.MatchString(x) && !own("message", x) {
 			out.WriteString(x)
 		}
 	}
@@ -366,7 +371,7 @@ func lineSum(cmd string) uint32 { return sum(plain(cmd)) }
 // linesIn: the sums of the commands that this line hands to "ramqueue run".
 func linesIn(cmd string) []uint32 {
 	var sums []uint32
-	for _, m := range runLine.FindAllStringSubmatch(cmd, -1) {
+	for _, m := range runLine.FindAllStringSubmatch(byOurName(cmd), -1) {
 		sums = append(sums, lineSum(m[1]))
 	}
 	return sums

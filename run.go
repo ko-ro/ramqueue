@@ -157,7 +157,7 @@ func (r *runner) attempt() int {
 		after, err := os.Stdout.Stat()
 		errs, err2 := os.Stderr.Stat()
 		if err == nil && before != nil && after.Mode().IsRegular() && after.Size() > before.Size() && (err2 != nil || !os.SameFile(after, errs)) {
-			fmt.Fprintf(os.Stdout, "[ramqueue] %s\n", text)
+			fmt.Fprintf(os.Stdout, "[%s] %s\n", ourName, text)
 		}
 		say("%s", text)
 		r.done(nil, true)

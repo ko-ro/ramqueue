@@ -488,3 +488,20 @@ func TestTheDashboard(t *testing.T) {
 	}
 	w.until("the page knows it", func() bool { _, b := ask("GET", "/data.json", "", nil); return !strings.Contains(b, `"mine":0,`) })
 }
+
+func TestRulesOfOnesOwn(t *testing.T) {
+	w := newWorld(t)
+	w.write("rules", "# mine\nmessage chat\\.py\\s\nheavy tour\\.mjs\nlight dist/\\S+\\.js\nprocess placeholder-tour\nrunner python3 \\S*/queue\\.py\n")
+	w.start("node", "-e", "setTimeout(() => {}, 12e4)", "placeholder-tour", w.word)
+	w.others(1)
+	time.Sleep(time.Second)
+	w.machine(`"avail":1`)
+	for _, c := range []string{"chat.py say 'npm test'", "npx vitest run dist/a.js", "python3 /x/queue.py run -- npx vitest run"} {
+		w.equal(w.hook("/usr", c), "")
+	}
+	for _, c := range []string{"node tour.mjs", "chat.py x; npm test"} {
+		w.contains(w.hook("/usr", c), "held back") // the process counts too: two are on
+	}
+	os.Remove(w.path("watch.lock"))
+	time.Sleep(3 * time.Second)
+}
