@@ -98,16 +98,22 @@ func TestASearchIsNoRun(t *testing.T) {
 			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
 		}
 	}
+	if never, _, _ := judge(`x=$(grep a y) node -e "require('jest')"`); !never {
+		t.Error("a jest inside node -e is let through behind a search")
+	}
 	for c, want := range map[string]string{
-		`npx jest | grep "a|jest b"`:                       `npx jest --maxWorkers=4 | grep "a|jest b"`,
-		`grep "a|jest b" x; npx jest`:                      `grep "a|jest b" x; npx jest --maxWorkers=4`,
-		`grep -q "a" x && npm test`:                        ``,
-		`grep "$(npm test)" x`:                             ``,
-		`bash -c "grep a x && npm test"`:                   ``,
-		`ssh h "grep a x" && sh -c "npm test"`:             ``,
-		`find . -exec grep a {} \; -exec sh -c "npm test"`: ``,
-		"# don't\ngrep 'a' x && sh -c 'npm test'":          ``,
-		"cat <<E\nit's\nE\ngrep 'a' && sh -c 'npm test'":   ``,
+		`npx jest | grep "a|jest b"`:                        `npx jest --maxWorkers=4 | grep "a|jest b"`,
+		`grep "a|jest b" x; npx jest`:                       `grep "a|jest b" x; npx jest --maxWorkers=4`,
+		`grep -q "a" x && npm test`:                         ``,
+		`grep "$(npm test)" x`:                              ``,
+		`bash -c "grep a x && npm test"`:                    ``,
+		`ssh h "grep a x" && sh -c "npm test"`:              ``,
+		`find . -exec grep a {} \; -exec sh -c "npm test"`:  ``,
+		"# don't\ngrep 'a' x && sh -c 'npm test'":           ``,
+		"grep a x # it's\nsh -c 'npm test' # it's":          ``,
+		`x=$(grep a y) sh -c "npm test"`:                    ``,
+		`find . -exec grep a {} + -exec sh -c "npm test" +`: ``,
+		"cat <<E\nit's\nE\ngrep 'a' && sh -c 'npm test'":    ``,
 	} {
 		if want == "" {
 			want = c

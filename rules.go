@@ -193,10 +193,10 @@ func withoutMessages(cmd string) string {
 	return out.String()
 }
 
-var search = regexp.MustCompile("(?:^|[\\s(])(?:\\S*/)?(?:[ef]?grep|rg|ag|ack|sed)\\s[^(;`]*$")
+var search = regexp.MustCompile("(?:^|[\\s(])(?:\\S*/)?(?:[ef]?grep|rg|ag|ack|sed)\\s[^();+`]*$")
 
 // withoutPatterns is cmd with what a search looks for painted over, byte for byte: grep "jest|npm test" starts no tests. Anything unsure
-// (a heredoc, an open quote, "$(" or a backtick inside the quotes) stays as it is, so a real heavy run is still held.
+// (a heredoc, a comment, an open quote, "$(" or a backtick inside the quotes) stays as it is, so a real heavy run is still held.
 func withoutPatterns(cmd string) string {
 	if strings.Contains(cmd, "<<") {
 		return cmd
@@ -226,6 +226,8 @@ func withoutPatterns(cmd string) string {
 				copy(b[i+1:], strings.Repeat("x", len(in)))
 			}
 			end++
+		case c == '#' && (i == 0 || strings.IndexByte(" \t\n;|&(", cmd[i-1]) >= 0):
+			return cmd // an apostrophe in a comment opens no quote
 		case strings.IndexByte(";|&\n", c) >= 0:
 			bare = bare[:0]
 		default:
@@ -262,12 +264,13 @@ func capJest(cmd, code string) string {
 
 // judge: what the hook does with a command: refuse it for good, let it wait for a place, or change it.
 func judge(cmd string) (never, waits bool, changed string) {
-	code := withoutPatterns(cmd)
-	runs := withoutMessages(code)
+	runs := withoutMessages(cmd) // the refusal reads the whole command, patterns of searches too
 	data := dataSpans(runs)
 	if slices.ContainsFunc(nodeEval.FindAllStringIndex(runs, -1), func(m []int) bool { return !within(data, m[0]) }) {
 		return true, false, cmd
 	}
+	code := withoutPatterns(cmd)
+	runs = withoutMessages(code)
 	build := heavyBuild(runs)
 	if !build && !callsSuite(runs) {
 		return false, false, cmd
