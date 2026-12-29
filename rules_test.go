@@ -56,6 +56,9 @@ func TestReadsCommandsLikePython(t *testing.T) {
 		}
 		count++
 		if want.Process != "" {
+			if strings.Contains(want.Process, "jest -w ") {
+				continue // on purpose: TestInstallsAndWorkersHoldAPlace
+			}
 			name := strings.Fields(want.Process)[0]
 			if got := holdsSlot(&Proc{Comm: name[strings.LastIndexByte(name, '/')+1:], Args: want.Process}); got != want.Holds {
 				t.Errorf("%s: holds %v", want.Process, got)
@@ -66,8 +69,14 @@ func TestReadsCommandsLikePython(t *testing.T) {
 		got := said{Cmd: c, Kind: kindOf(c), Plain: plain(c), Line: lineSum(c), Lines: append([]uint32{}, linesIn(c)...)}
 		got.Never, got.Waits, got.Changed = judge(c)
 		got.Shown, got.Sum, got.Parts = shown(got.Plain), textSum(got.Plain), splitter.Split(got.Plain, -1)
-		if want.Waits && !got.Waits && withoutPatterns(c) != c { // on purpose: TestASearchIsNoRun
+		if want.Waits && !got.Waits && withoutPatterns(withoutTexts(c)) != c { // on purpose: TestASearchIsNoRun, TestATextIsNoRun
 			want.Waits = false
+		}
+		if capped := " --maxWorkers=4"; withoutTexts(c) != c && strings.ReplaceAll(got.Changed, capped, "") == strings.ReplaceAll(want.Changed, capped, "") {
+			want.Changed = got.Changed // a text keeps its words
+		}
+		if strings.HasSuffix(c, "\njest -i'") {
+			want.Changed = c // Python does not see the flag before a quote
 		}
 		if !reflect.DeepEqual(got, want.said) {
 			if wrong++; wrong <= 8 {
@@ -120,6 +129,76 @@ func TestASearchIsNoRun(t *testing.T) {
 		}
 		if _, waits, changed := judge(c); !waits || changed != want {
 			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
+		}
+	}
+}
+
+// Not like Python, which held these too, and wrote the worker flag into the text.
+func TestATextIsNoRun(t *testing.T) {
+	for _, c := range []string{
+		"git commit -m \"$(cat <<'EOF'\nFix it's flaky go test, run npx jest in CI\nEOF\n)\"",
+		"cd a && git add x && git commit -F - <<EOF\nnpm test\nEOF",
+		"cat > R.md <<'EOF'\nnpx jest\nnpm test\nEOF\ngit add R.md",
+		"gh pr create --title x --body \"$(cat <<'EOF'\nran npx jest\nEOF\n)\"",
+	} {
+		if never, waits, changed := judge(c); never || waits || changed != c {
+			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
+		}
+	}
+	for c, want := range map[string]string{
+		"git commit -m \"use npx jest here\" && npx jest":    "git commit -m \"use npx jest here\" && npx jest --maxWorkers=4",
+		"git commit -F - <<E && npm test\nnpx jest\nE":       "",
+		"git commit -F - <<E\nnpx jest\nE\nnpx jest":         "git commit -F - <<E\nnpx jest\nE\nnpx jest --maxWorkers=4",
+		"cat > a.sh <<E\nnpx jest\nE\nsh a.sh":               "cat > a.sh <<E\nnpx jest --maxWorkers=4\nE\nsh a.sh",
+		"cat > a.sh <<E\nnpm test\nE\nchmod +x a.sh; ./a.sh": "",
+		"cat <<E | sh\nnpm test\nE":                          "",
+		"bash -c \"$(cat <<E\nnpm test\nE\n)\"":              "",
+	} {
+		if want == "" {
+			want = c
+		}
+		if _, waits, changed := judge(c); !waits || changed != want {
+			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
+		}
+	}
+}
+
+func TestAWorkerFlagIsSeen(t *testing.T) {
+	for c, flag := range map[string]bool{
+		"npx jest \\\n  --runInBand":           false,
+		"npx jest -t \"a|b\" --runInBand":      false,
+		"npx jest -t 'a;b' --maxWorkers=2":     false,
+		"npx jest -t 'a|b'; x --maxWorkers=2":  true,
+		"bash -c \"npx jest -i\"":              false,
+		"npx jest \\\n  a && y --maxWorkers=2": true,
+	} {
+		want := c
+		if flag {
+			want = strings.Replace(c, "npx jest", "npx jest --maxWorkers=4", 1)
+		}
+		if _, _, changed := judge(c); changed != want {
+			t.Errorf("%s becomes %s", c, changed)
+		}
+	}
+}
+
+func TestInstallsAndWorkersHoldAPlace(t *testing.T) {
+	for args, want := range map[string]bool{
+		"node /usr/local/bin/pnpm install":        true,
+		"node /usr/local/bin/pnpm -C app install": true,
+		"npm i":                                  true,
+		"npm install -w packages/app":            true,
+		"node /usr/local/bin/yarn":               true,
+		"node /x/yarn.js install":                true,
+		"node /usr/local/bin/pnpm run dev":       false,
+		"node /usr/local/bin/yarn dev":           false,
+		"node /r/node_modules/.bin/jest -w 4":    true,
+		"node /r/node_modules/.bin/jest --watch": false,
+		"node /r/node_modules/.bin/vitest -w":    false,
+		"node /r/node_modules/.bin/tsc -p . -w":  false,
+	} {
+		if holdsSlot(&Proc{Comm: "node", Args: args}) != want {
+			t.Errorf("%s: want %v", args, want)
 		}
 	}
 }

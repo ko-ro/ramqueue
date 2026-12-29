@@ -50,10 +50,11 @@ var (
 	message = regexp.MustCompile(`^\s*(?:git\s+commit|gh\s+(?:pr|issue|api)|glab\s+(?:mr|issue|api))\s`)
 
 	// Heavy processes: the node at the root of a run, not the workers of jest.
-	runningNode = regexp.MustCompile(`/(?:jest|vitest)(?:\.m?js)?(?:\s|$)|jest(?:-cli)?/bin/jest|vitest\.mjs|\snode --test|\bnpm (?:ci|install)\b` +
+	runningNode = regexp.MustCompile(`/(?:jest|vitest)(?:\.m?js)?(?:\s|$)|jest(?:-cli)?/bin/jest|vitest\.mjs|\snode --test` +
+		`|\b(?:npm|pnpm|yarn)(?:\.c?js)?(?:\s+(?:(?:--filter|-F|--prefix|--dir|-C|--workspace|-w)\s+\S+|-\S+))*\s+(?:ci|i|install)(?:\s|$)|/yarn(?:\.c?js)?\s*$` +
 		`|/tsc(?:\s|$)|typescript/bin/tsc\b|next/dist/bin/next build|/next build\b|playwright test`)
 	runningGo = regexp.MustCompile(`^(?:\S*/)?go test\b`)
-	watcher   = regexp.MustCompile(`(?:^|\s)(?:--watch|-w)(?:\s|$)`)
+	watcher   = regexp.MustCompile(`(?:^|\s)--watch(?:\s|$)|\b(?:tsc|vitest)(?:\.m?js)?\s(?:.*\s)?-w(?:\s|$)`) // -w of jest: workers; of npm: a workspace
 )
 
 // holdsSlot: whether this process is the root of a heavy run. One that hangs is left out elsewhere (Run.Idle).
@@ -154,7 +155,7 @@ func heavySuite(cmd string) bool {
 	})
 }
 
-// withoutMessages is cmd with its message calls cut out: what is left is what can run. Anything unsure (heredoc, "$(", a backtick or an
+// withoutMessages is cmd with its message calls painted over, byte for byte: what is left is what can run. Anything unsure (heredoc, "$(", a backtick or an
 // open quote) leaves cmd whole, so a real heavy run is still held.
 func withoutMessages(cmd string) string {
 	for _, x := range []string{"<<", "$(", "`", "<(", ">("} {
@@ -165,9 +166,11 @@ func withoutMessages(cmd string) string {
 	var out strings.Builder
 	from, quote := 0, byte(0)
 	part := func(to int) {
-		if x := cmd[from:to]; !message.MatchString(x) && !own("message", x) {
-			out.WriteString(x)
+		x := cmd[from:to]
+		if message.MatchString(x) || own("message", x) {
+			x = strings.Repeat(" ", len(x))
 		}
+		out.WriteString(x)
 	}
 	for i := 0; i < len(cmd); i++ {
 		c := cmd[i]
@@ -238,21 +241,72 @@ func withoutPatterns(cmd string) string {
 	return string(b)
 }
 
-// capJest gives the jest calls of cmd a worker flag. code is cmd as withoutPatterns leaves it: the calls are looked for there.
+var (
+	// A heredoc on one of these lines is text: a file, or the message of a commit or a request.
+	writesText = regexp.MustCompile("^(?:[^(`]*(?:&&|;)\\s*)?\\s*(?:cat|tee)\\s[^|;&(`]*$")
+	saysText   = regexp.MustCompile("^(?:[^(`]*(?:&&|;)\\s*)?\\s*(?:git\\s+(?:-C\\s+\\S+\\s+)?commit|gh\\s+(?:pr|issue|api)|glab\\s+(?:mr|issue|api))\\s[^|;]*$")
+	// What may run a file written before.
+	runsFile = regexp.MustCompile("(?:^|[\\s;&|(/\"'])(?:(?:ba|z|da|k)?sh|source|\\.|node|python3?|chmod|xargs|eval)\\s|(?:^|[;&|(\\n])\\s*\\.{0,2}/\\S")
+)
+
+// withoutTexts is cmd with the heredocs painted over that only write a file or a message, byte for byte. A script that the same line may
+// run stays.
+func withoutTexts(cmd string) string {
+	b := []byte(cmd)
+	for _, s := range dataSpans(cmd) {
+		line := cmd[strings.LastIndexByte(cmd[:s[0]-1], '\n')+1 : s[0]-1]
+		if !saysText.MatchString(line) && !(writesText.MatchString(line) && !runsFile.MatchString(cmd[s[1]:])) {
+			continue
+		}
+		for i := s[0]; i < s[1]; i++ {
+			if b[i] != '\n' {
+				b[i] = 'x'
+			}
+		}
+	}
+	return string(b)
+}
+
+// callEnd: where the command that is on at this place ends. A separator in its quotes ends nothing, nor does a continued line.
+func callEnd(cmd string, at int) int {
+	quote, around := byte(0), byte(0) // around: the quote the command itself stands in, as in bash -c "jest"
+	for i := 0; i < len(cmd); i++ {
+		if i <= at {
+			around = quote
+		}
+		c := cmd[i]
+		switch {
+		case c == '\\' && quote != '\'':
+			i++
+		case quote != 0 && c == quote:
+			if i >= at && quote == around {
+				if i+1 == len(cmd) || strings.IndexByte(" \t\n;|&)\"'", cmd[i+1]) >= 0 {
+					return i
+				}
+				around = 0 // the word goes on: 'jest -t 'a b' -i'
+			}
+			quote = 0
+		case quote == 0 && (c == '\'' || c == '"'):
+			quote = c
+		case i >= at && quote == around && (c == ';' || c == '|' || c == '\n' || strings.HasPrefix(cmd[i:], "&&")):
+			return i
+		}
+	}
+	return len(cmd)
+}
+
+// capJest gives the jest calls of cmd a worker flag. code is cmd with its texts painted over: the calls are looked for there.
 func capJest(cmd, code string) string {
 	var out strings.Builder
 	data, last := dataSpans(code), 0
 	for _, m := range jestCall.FindAllStringSubmatchIndex(code, -1) {
-		rest := code[m[1]:]
-		if rest != "" && !strings.ContainsRune(" \t\n\r\f\v", rune(rest[0])) { // "vitest|jest" in a grep is no call
+		if after := code[m[1]:]; after != "" && !strings.ContainsRune(" \t\n\r\f\v\\", rune(after[0])) { // "vitest|jest" in a grep is no call
 			continue
 		}
+		rest := strings.ReplaceAll(code[m[1]:callEnd(code, m[1])], "\\\n", " ")
 		// In heredoc text only a call behind a runner counts, a script there may run it; a bare "jest" is code of a test.
 		if m[2] < 0 && within(data, m[1]-len("jest")) {
 			continue
-		}
-		if stop := cmdEnd.FindStringIndex(rest); stop != nil {
-			rest = rest[:stop[0]]
 		}
 		if !workers.MatchString(rest) {
 			out.WriteString(cmd[last:m[1]] + " --maxWorkers=4")
@@ -269,13 +323,12 @@ func judge(cmd string) (never, waits bool, changed string) {
 	if slices.ContainsFunc(nodeEval.FindAllStringIndex(runs, -1), func(m []int) bool { return !within(data, m[0]) }) {
 		return true, false, cmd
 	}
-	code := withoutPatterns(cmd)
-	runs = withoutMessages(code)
+	runs = withoutMessages(withoutPatterns(withoutTexts(cmd)))
 	build := heavyBuild(runs)
 	if !build && !callsSuite(runs) {
 		return false, false, cmd
 	}
-	return false, build || heavySuite(runs), capJest(cmd, code)
+	return false, build || heavySuite(runs), capJest(cmd, runs)
 }
 
 // ---- the kind of a command

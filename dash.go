@@ -419,11 +419,12 @@ func (d *dash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, fresh := d.body, time.Since(d.bodyAt) < time.Minute
 	beats, _ := toJSON(d.pulse)
+	beating := d.pulse.Cores != nil
 	d.mu.Unlock()
 	switch r.URL.Path {
 	case "/":
 		first := []byte("null")
-		if fresh { // the page is drawn at once, with the numbers in it
+		if fresh && beating { // the page is drawn at once, with the numbers in it
 			first = slices.Concat([]byte(`{"data":`), body, []byte(`,"pulse":`), beats, []byte("}"))
 		}
 		first = bytes.ReplaceAll(first, []byte("<"), []byte(`\x3c`)) // a script tag in a name stays text

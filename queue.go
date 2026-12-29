@@ -149,11 +149,12 @@ func placeOf(cwd string) (string, *string) {
 
 var cdFirst = regexp.MustCompile(`^\s*cd\s+(` + value + `)\s*(?:&&|;|\n)`)
 
-// typedPlace: placeOf the folder a typed line runs in: a "cd" at its start is followed. For the estimate alone.
-func typedPlace(cmd, cwd string) (string, *string) {
+// typedPlace: the folder a typed line runs in, a "cd" at its start is followed, and placeOf it.
+func typedPlace(cmd, cwd string) (string, string, *string) {
 	cd := cdFirst.FindStringSubmatch(cmd)
 	if cd == nil {
-		return placeOf(cwd)
+		project, folder := placeOf(cwd)
+		return cwd, project, folder
 	}
 	to := quotes.ReplaceAllString(cd[1], "")
 	if home, err := os.UserHomeDir(); err == nil && (to == "~" || strings.HasPrefix(to, "~/")) {
@@ -166,9 +167,10 @@ func typedPlace(cmd, cwd string) (string, *string) {
 	if folder == nil {
 		if _, err := ask(askS, "test", "-d", to); err != nil { // not there: a variable in it, say
 			project, _ = placeOf(cwd)
+			to = cwd
 		}
 	}
-	return project, folder
+	return to, project, folder
 }
 
 // request: the queue entry of a command: its kind, class and what it is expected to take. nil when its process is gone.
@@ -178,7 +180,7 @@ func request(cmd, cwd string, procs map[int]*Proc, pid int) *Run {
 		return nil
 	}
 	kind, text, now := kindOf(cmd), plain(cmd), clock()
-	project, folder := typedPlace(cmd, cwd)
+	cwd, project, folder := typedPlace(cmd, cwd)
 	known := records(0)
 	// the hook sees a whole line, the process list only the run in it. A wrong cut costs a wrong guess, no more
 	var sums []uint32
@@ -470,6 +472,7 @@ func endLeftBehind(marks [][2]uint64) {
 type place struct {
 	cmd, cwd, to string // to: the state a place turns it into
 	alone        bool
+	once         bool // it reads from a pipe or a file and cannot be started again
 	beside       bool // only asks: takes no place, not even in the line
 	meter        meter
 	e            *Run
@@ -525,6 +528,7 @@ func (p *place) try() (turn bool, why string, err error) {
 		if fresh = request(p.cmd, p.cwd, p.meter.procs, os.Getpid()); fresh == nil {
 			return false, "", errors.New("macOS does not know this process")
 		}
+		fresh.Once = p.once
 		if p.alone { // no start in the line: everybody waits for it, however short it is
 			fresh.Alone, fresh.Cls = true, max(fresh.Cls, normal)
 		}
@@ -558,6 +562,9 @@ func (p *place) try() (turn bool, why string, err error) {
 		return nil
 	})
 	if err != nil {
+		if turn { // nobody was told: it still waits
+			p.e.State, p.e.Started = "waiting", 0
+		}
 		return false, "", err
 	}
 	endLeftBehind(left)

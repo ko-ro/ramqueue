@@ -19,8 +19,7 @@ type runner struct {
 	place  place
 	got    chan os.Signal
 	sig    syscall.Signal // the signal that ends us, 0: none yet
-	once   bool
-	tree   *tree // the processes of the attempt that is on
+	tree   *tree          // the processes of the attempt that is on
 	toldAt time.Time
 	told   string
 }
@@ -42,7 +41,7 @@ func run(argv []string, alone bool) int {
 	for i, w := range argv {
 		words[i] = quote(w)
 	}
-	r := &runner{argv: argv, place: place{cmd: strings.Join(words, " "), cwd: cwd, to: "running", alone: alone}, got: make(chan os.Signal, 4), once: readsInput()}
+	r := &runner{argv: argv, place: place{cmd: strings.Join(words, " "), cwd: cwd, to: "running", alone: alone, once: readsInput()}, got: make(chan os.Signal, 4)}
 	for _, s := range []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		if !signal.Ignored(s) { // nohup, or a job of a script: it stays ignored
 			signal.Notify(r.got, s)
@@ -215,7 +214,7 @@ func (r *runner) look(beside map[string]bool) (stop, hard bool, err error) {
 		if e.State == "waiting" { // the simple limit let it in
 			e.State, e.Started = "running", t.t0
 		}
-		e.Beat, e.Once, e.Mem, e.CPU, e.Idle, e.Tree = at, r.once, round(t.mem, 2), round(t.cpu, 2), t.idle, t.marks()
+		e.Beat, e.Once, e.Mem, e.CPU, e.Idle, e.Tree = at, p.once, round(t.mem, 2), round(t.cpu, 2), t.idle, t.marks()
 		st.see(others, p.meter.procs, at)
 		for _, o := range st.running() {
 			if o.ID != e.ID {

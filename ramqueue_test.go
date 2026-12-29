@@ -471,6 +471,10 @@ func TestTheDashboard(t *testing.T) {
 		_, body := ask("GET", "/data.json", "", nil)
 		return strings.Contains(body, `"kind":"unit"`)
 	})
+	w.until("the page has numbers in it", func() bool {
+		_, body := ask("GET", "/", "", nil)
+		return !strings.Contains(body, "const FIRST=null")
+	})
 	code, body := ask("GET", "/", "", nil)
 	w.equal(code, 200)
 	w.contains(body, `const FIRST={"data":{`)
@@ -504,4 +508,31 @@ func TestRulesOfOnesOwn(t *testing.T) {
 	}
 	os.Remove(w.path("watch.lock"))
 	time.Sleep(3 * time.Second)
+}
+
+func TestARunTakesTheHooksPlaceAfterACd(t *testing.T) {
+	w := newWorld(t)
+	if err := os.Mkdir(w.path("app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := "cd app && " + program + " run -- node -e 0"
+	w.equal(strings.Contains(w.hook(w.dir, line+" && npx vitest run"), "deny"), false)
+	var st State
+	json.Unmarshal([]byte(w.read("state.json")), &st)
+	w.equal(len(st.Runs), 1)
+	w.equal(st.Runs[0].Cwd, w.path("app"))
+	os.Remove(w.path("watch.lock"))
+	time.Sleep(3 * time.Second)
+}
+
+// The state cannot be written just when the turn comes: the run still waits, and starts at the next look.
+func TestATurnThatIsNotWrittenDownIsNoTurn(t *testing.T) {
+	w := newWorld(t)
+	if err := os.Mkdir(w.path("state.json.tmp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := w.run("node", "-e", "0")
+	time.Sleep(time.Second)
+	os.Remove(w.path("state.json.tmp"))
+	w.equal(w.code(s), 0)
 }
