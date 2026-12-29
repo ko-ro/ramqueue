@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -381,4 +383,99 @@ func TestTheQueueFails(t *testing.T) {
 	on[0].Process.Kill()
 	w.equal(w.code(s), 3)
 	w.contains(s.err.String(), "the simple limit of 2 runs holds")
+}
+
+func TestAReusedPidIsNotOurs(t *testing.T) {
+	me := os.Getpid()
+	procs := map[int]*Proc{me: {Pid: me, Ppid: 1}}
+	tr := newTree(me)
+	tr.look(procs, clock())
+	if len(tr.owned) != 1 {
+		t.Fatal("the root is not known")
+	}
+	tr.owned[me]++ // the root had this pid before, with another start
+	for range 2 {  // at the second look the dead root is out of the list
+		if tr.look(procs, clock()); len(tr.owned) != 0 {
+			t.Fatal("somebody else's process is taken for ours")
+		}
+	}
+}
+
+func TestOnAndOff(t *testing.T) {
+	w := newWorld(t)
+	home := w.path("home")
+	os.MkdirAll(filepath.Join(home, ".claude"), 0o700)
+	settings := filepath.Join("home", ".claude", "settings.json")
+	mine := `{"z":1,"a":"<b> & c","hooks":{"Stop":[],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine"}]}]},"big":12345678901234567890}`
+	w.write(settings, mine)
+	in := func(args ...string) *started {
+		return w.start("env", append([]string{"HOME=" + home, program}, args...)...)
+	}
+	same := func() bool {
+		var a, b bytes.Buffer
+		json.Compact(&a, []byte(w.read(settings)))
+		json.Compact(&b, []byte(mine))
+		return a.String() == b.String()
+	}
+	s := in("on")
+	if w.code(s) != 0 {
+		w.Fatal(s.err.String())
+	}
+	w.equal(strings.Count(w.read(settings), "/ramqueue/ramqueue"), 1)
+	w.contains(w.read(settings), `"<b> & c"`)
+	once := w.read(settings)
+	w.equal(w.code(in("on")), 0)
+	w.equal(w.read(settings), once)
+	w.equal(w.code(in("off")), 0)
+	w.equal(same(), true) // the order of the fields and every value too
+	_, err := os.Stat(filepath.Join(home, ".claude", "ramqueue", "ramqueue"))
+	w.equal(os.IsNotExist(err), true)
+
+	w.write(settings, "{broken")
+	w.equal(w.code(in("on")), 1)
+	w.equal(w.read(settings), "{broken")
+	w.equal(w.code(in("on", "no-such-file.json")), 1)
+}
+
+func TestTheDashboard(t *testing.T) {
+	w := newWorld(t)
+	w.others(1)
+	const port = "47479"
+	at := "http://127.0.0.1:" + port
+	w.start(program, "dash", port)
+	ask := func(method, path, body string, head map[string]string) (int, string) {
+		r, _ := http.NewRequest(method, at+path, strings.NewReader(body))
+		for k, v := range head {
+			if k == "Host" {
+				r.Host = v
+			}
+			r.Header.Set(k, v)
+		}
+		got, err := http.DefaultClient.Do(r)
+		if err != nil {
+			return 0, ""
+		}
+		defer got.Body.Close()
+		b, _ := io.ReadAll(got.Body)
+		return got.StatusCode, string(b)
+	}
+	w.until("it has numbers", func() bool {
+		_, body := ask("GET", "/data.json", "", nil)
+		return strings.Contains(body, `"kind":"unit"`)	})
+	code, body := ask("GET", "/", "", nil)
+	w.equal(code, 200)
+	w.contains(body, `const FIRST={"data":{`)
+	code, _ = ask("GET", "/", "", map[string]string{"Host": "evil.example"})
+	w.equal(code, 403)
+	good := map[string]string{"Origin": at, "Content-Type": "application/json"}
+	for _, c := range []struct {
+		body string
+		head map[string]string
+		want int
+	}{{`{"minutes":5}`, nil, 403}, {`{"minutes":5}`, map[string]string{"Origin": "http://evil.example", "Content-Type": "application/json"}, 403},
+		{`{"minutes":481}`, good, 400}, {`{"minutes":"x"}`, good, 400}, {`{}`, good, 400}, {`{"minutes":5}`, good, 200}} {
+		code, _ := ask("POST", "/mine", c.body, c.head)
+		w.equal(code, c.want)
+	}
+	w.until("the page knows it", func() bool { _, b := ask("GET", "/data.json", "", nil); return !strings.Contains(b, `"mine":0,`) })
 }

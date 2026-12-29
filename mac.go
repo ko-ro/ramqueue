@@ -61,12 +61,13 @@ static int proc_args(int pid, char *buf, size_t *size) {
 	return sysctl(mib, 3, buf, size, NULL, 0);
 }
 
-static int proc_usage(int pid, unsigned long long *start, unsigned long long *footprint, unsigned long long *cpu) {
+static int proc_usage(int pid, unsigned long long *start, unsigned long long *footprint, unsigned long long *cpu, unsigned long long *own) {
 	struct rusage_info_v2 u;
 	if (proc_pid_rusage(pid, RUSAGE_INFO_V2, (rusage_info_t *)&u) || u.ri_proc_exit_abstime) return -1;
 	*start = u.ri_proc_start_abstime;
 	*footprint = u.ri_phys_footprint;
-	*cpu = u.ri_user_time + u.ri_system_time + u.ri_child_user_time + u.ri_child_system_time;
+	*own = u.ri_user_time + u.ri_system_time;
+	*cpu = *own + u.ri_child_user_time + u.ri_child_system_time;
 	return 0;
 }
 
@@ -319,11 +320,22 @@ func cwdOf(pid int) string {
 
 // Usage of one process: its start mark, memory footprint in GB (compressed memory too) and processor seconds with its ended children.
 func usage(pid int) (start uint64, mem, cpu float64, ok bool) {
-	var s, f, c C.ulonglong
-	if C.proc_usage(C.int(pid), &s, &f, &c) != 0 {
-		return 0, 0, 0, false
+	start, mem, cpu, _, ok = usageOf(pid)
+	return
+}
+
+// usageAlone is the same without its ended children.
+func usageAlone(pid int) (start uint64, mem, cpu float64, ok bool) {
+	start, mem, _, cpu, ok = usageOf(pid)
+	return
+}
+
+func usageOf(pid int) (start uint64, mem, cpu, own float64, ok bool) {
+	var s, f, c, o C.ulonglong
+	if C.proc_usage(C.int(pid), &s, &f, &c, &o) != 0 {
+		return
 	}
-	return uint64(s), float64(f) / gb, float64(c) * tick, true
+	return uint64(s), float64(f) / gb, float64(c) * tick, float64(o) * tick, true
 }
 
 var tick, cores = func() (float64, int) {

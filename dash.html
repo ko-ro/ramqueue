@@ -127,7 +127,7 @@ function demo(){const now=Date.now()/1000,t=now%60,run=(project,where,kind,mem,g
    programs:[['Test runs and builds',held,6.9],['Google Chrome',4.8,1.1],['Docker',4.1,.5],['Claude Code',3.6,.3],['Visual Studio Code',1.4,.2],['macOS itself',1.2,.1],['Everything small',.9,.1]].map(([name,gb,cores])=>({name,gb,cores,count:1})),left:[{what:'server',whose:'shop-9-old-branch',gb:.4,why:''}],
    ended:[['refunds','unit',4.4,3.6,1,200],['shop-12-new-checkout','browser',6.9,5,0,300],['docs','typecheck',1.3,1,0,660],['invoices','unit',9.6,7,0,780]].map(([where,kind,gb,min,exit,ago])=>({where,folder:'',kind,gb,min,exit,at:now-ago}))}}
 const get=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};let misses=0;
-async function turn(){try{draw(DEMO?demo():await get('data.json'));misses=0}catch(e){console.error(e);if(++misses>2)calm.now='',$('say').innerHTML='<span class="hot">No answer from dash.py, start it again: python3 dash.py</span>'}setTimeout(turn,document.hidden?10000:2000)}
+async function turn(){try{draw(DEMO?demo():await get('data.json'));misses=0}catch(e){console.error(e);if(++misses>2)calm.now='',$('say').innerHTML='<span class="hot">No answer, start the dashboard again</span>'}setTimeout(turn,document.hidden?10000:2000)}
 async function tick(){try{pulse(DEMO?demoPulse():await get('pulse.json'))}catch(e){console.error(e)}setTimeout(tick,document.hidden?10000:1000)}
 const FIRST=/*first*/null;
 try{const c=JSON.parse(sessionStorage.calm||'null');if(!DEMO&&c&&Date.now()/1000-c.saved<60){Object.assign(calm,c);$('say').innerHTML=c.now;$('busiest').textContent=c.text}}catch{}

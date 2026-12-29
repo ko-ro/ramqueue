@@ -21,6 +21,10 @@ import (
 )
 
 const usageText = `usage:
+  ramqueue on [settings.json …]       puts the hook into the settings of Claude Code (~/.claude/settings.json) and a copy of itself into
+                                      ~/.claude/ramqueue; each settings file is copied beside itself first
+  ramqueue off [settings.json …]      the way back: no new command is held in any session
+  ramqueue dash [port]                the dashboard, http://127.0.0.1:4747; /?demo shows invented runs
   ramqueue run -- <command…>          for the big runs: waits for a place, runs the command, gives back its exit code; is stopped and
                                       started again by itself when the memory gets tight
   ramqueue run --alone -- <command…>  for a measurement: starts when nothing heavy is on, and nothing heavy starts beside it for its
@@ -43,6 +47,21 @@ func command(a []string) int {
 		return mine(a[1])
 	case len(a) == 1 && a[0] == "status":
 		return status()
+	case len(a) == 1 && a[0] == "dash":
+		return serve(4747)
+	case len(a) == 2 && a[0] == "dash":
+		if port, err := strconv.ParseUint(a[1], 10, 16); err == nil && port > 0 {
+			return serve(int(port))
+		}
+	case len(a) > 0 && (a[0] == "on" || a[0] == "off"):
+		change := installOn
+		if a[0] == "off" {
+			change = installOff
+		}
+		if err := change(a[1:]); err != nil {
+			return fail(err)
+		}
+		return 0
 	case len(a) == 1 && a[0] == "watch":
 		return watch()
 	case len(a) == 1 && a[0] == "hook":

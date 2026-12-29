@@ -200,6 +200,7 @@ type asked struct {
 // meter looks at the machine for one process of ramqueue.
 type meter struct {
 	mac   *Mac
+	all   bool // with the command line of every process, for the dashboard
 	procs map[int]*Proc
 	asked map[asked]*Run // what was asked already about the runs outside the queue; nil: it had ended meanwhile
 }
@@ -217,7 +218,11 @@ func (m *meter) read() (Moment, error) {
 	if err != nil {
 		return now, err
 	}
-	procs, err := m.mac.Processes(canRun)
+	wanted := canRun
+	if m.all {
+		wanted = func(string) bool { return true }
+	}
+	procs, err := m.mac.Processes(wanted)
 	if err != nil {
 		return now, err
 	}
@@ -348,7 +353,7 @@ type tree struct {
 func newTree(pid int) *tree {
 	now := clock()
 	t := &tree{pid: pid, owned: map[int]uint64{}, t0: now, last: [2]float64{now, 0}, used: map[int]float64{}, looked: now}
-	if born, _, _, ok := usage(pid); ok {
+	if born, _, _, ok := usage(pid); ok { // only here: once it has ended, its pid may be somebody else's
 		t.owned[pid] = born
 	}
 	return t
@@ -366,9 +371,6 @@ func (t *tree) living() []int {
 
 func (t *tree) look(procs map[int]*Proc, now float64) {
 	roots := t.living()
-	if _, known := t.owned[t.pid]; !known || slices.Contains(roots, t.pid) { // a pid that somebody else has by now is no root
-		roots = append(roots, t.pid)
-	}
 	owned, used := map[int]uint64{}, map[int]float64{}
 	mem, total, busy := 0.0, 0.0, 0.0
 	for pid := range family(children(procs), roots...) {
