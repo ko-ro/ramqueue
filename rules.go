@@ -193,11 +193,55 @@ func withoutMessages(cmd string) string {
 	return out.String()
 }
 
-func capJest(cmd string) string {
+var search = regexp.MustCompile("(?:^|[\\s(])(?:\\S*/)?(?:[ef]?grep|rg|ag|ack|sed)\\s[^(;`]*$")
+
+// withoutPatterns is cmd with what a search looks for painted over, byte for byte: grep "jest|npm test" starts no tests. Anything unsure
+// (a heredoc, an open quote, "$(" or a backtick inside the quotes) stays as it is, so a real heavy run is still held.
+func withoutPatterns(cmd string) string {
+	if strings.Contains(cmd, "<<") {
+		return cmd
+	}
+	b := []byte(cmd)
+	var bare []byte // this command so far, without what is in quotes
+	for i := 0; i < len(cmd); i++ {
+		c, end := cmd[i], i+1
+		switch {
+		case c == '\\' && end < len(cmd):
+			end++
+			if search.Match(bare) {
+				b[i], b[i+1] = 'x', 'x'
+			}
+			bare = append(bare, cmd[i+1])
+		case c == '\'' || c == '"':
+			for end < len(cmd) && cmd[end] != c {
+				if cmd[end] == '\\' && c == '"' {
+					end++
+				}
+				end++
+			}
+			if end >= len(cmd) {
+				return cmd
+			}
+			if in := cmd[i+1 : end]; search.Match(bare) && (c == '\'' || !strings.Contains(in, "$(") && !strings.Contains(in, "`")) {
+				copy(b[i+1:], strings.Repeat("x", len(in)))
+			}
+			end++
+		case strings.IndexByte(";|&\n", c) >= 0:
+			bare = bare[:0]
+		default:
+			bare = append(bare, c)
+		}
+		i = end - 1
+	}
+	return string(b)
+}
+
+// capJest gives the jest calls of cmd a worker flag. code is cmd as withoutPatterns leaves it: the calls are looked for there.
+func capJest(cmd, code string) string {
 	var out strings.Builder
-	data, last := dataSpans(cmd), 0
-	for _, m := range jestCall.FindAllStringSubmatchIndex(cmd, -1) {
-		rest := cmd[m[1]:]
+	data, last := dataSpans(code), 0
+	for _, m := range jestCall.FindAllStringSubmatchIndex(code, -1) {
+		rest := code[m[1]:]
 		if rest != "" && !strings.ContainsRune(" \t\n\r\f\v", rune(rest[0])) { // "vitest|jest" in a grep is no call
 			continue
 		}
@@ -218,7 +262,8 @@ func capJest(cmd string) string {
 
 // judge: what the hook does with a command: refuse it for good, let it wait for a place, or change it.
 func judge(cmd string) (never, waits bool, changed string) {
-	runs := withoutMessages(cmd)
+	code := withoutPatterns(cmd)
+	runs := withoutMessages(code)
 	data := dataSpans(runs)
 	if slices.ContainsFunc(nodeEval.FindAllStringIndex(runs, -1), func(m []int) bool { return !within(data, m[0]) }) {
 		return true, false, cmd
@@ -227,7 +272,7 @@ func judge(cmd string) (never, waits bool, changed string) {
 	if !build && !callsSuite(runs) {
 		return false, false, cmd
 	}
-	return false, build || heavySuite(runs), capJest(cmd)
+	return false, build || heavySuite(runs), capJest(cmd, code)
 }
 
 // ---- the kind of a command

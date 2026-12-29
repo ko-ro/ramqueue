@@ -66,6 +66,9 @@ func TestReadsCommandsLikePython(t *testing.T) {
 		got := said{Cmd: c, Kind: kindOf(c), Plain: plain(c), Line: lineSum(c), Lines: append([]uint32{}, linesIn(c)...)}
 		got.Never, got.Waits, got.Changed = judge(c)
 		got.Shown, got.Sum, got.Parts = shown(got.Plain), textSum(got.Plain), splitter.Split(got.Plain, -1)
+		if want.Waits && !got.Waits && withoutPatterns(c) != c { // on purpose: TestASearchIsNoRun
+			want.Waits = false
+		}
 		if !reflect.DeepEqual(got, want.said) {
 			if wrong++; wrong <= 8 {
 				a, _ := json.Marshal(got)
@@ -78,4 +81,39 @@ func TestReadsCommandsLikePython(t *testing.T) {
 		t.Fatal("nothing read", err)
 	}
 	t.Log(count, "commands, wrong:", wrong)
+}
+
+// Not like Python, which took a search for these words for a test run, and wrote a worker flag into its pattern.
+func TestASearchIsNoRun(t *testing.T) {
+	for _, c := range []string{
+		`grep -rE "foo|jest|vitest" .`,
+		`ps aux | grep -E 'a|npm test|b' | head`,
+		`grep -r "it's\|jest \|vitest " .`,
+		`grep -rn jest\|vitest\|x .`,
+		`for f in a b; do echo "== $f"; rg -e "a(b" -e "x|jest " $f; done`,
+		`cat x | xargs /usr/bin/grep "npm run build"`,
+		`sed -i '' 's/npm test/npm run x/' a.md`,
+	} {
+		if never, waits, changed := judge(c); never || waits || changed != c {
+			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
+		}
+	}
+	for c, want := range map[string]string{
+		`npx jest | grep "a|jest b"`:                       `npx jest --maxWorkers=4 | grep "a|jest b"`,
+		`grep "a|jest b" x; npx jest`:                      `grep "a|jest b" x; npx jest --maxWorkers=4`,
+		`grep -q "a" x && npm test`:                        ``,
+		`grep "$(npm test)" x`:                             ``,
+		`bash -c "grep a x && npm test"`:                   ``,
+		`ssh h "grep a x" && sh -c "npm test"`:             ``,
+		`find . -exec grep a {} \; -exec sh -c "npm test"`: ``,
+		"# don't\ngrep 'a' x && sh -c 'npm test'":          ``,
+		"cat <<E\nit's\nE\ngrep 'a' && sh -c 'npm test'":   ``,
+	} {
+		if want == "" {
+			want = c
+		}
+		if _, waits, changed := judge(c); !waits || changed != want {
+			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
+		}
+	}
 }

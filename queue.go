@@ -93,7 +93,9 @@ func heavyRoots(procs map[int]*Proc, every bool) []int {
 	var roots []int
 	is := func(p *Proc) bool { return holdsSlot(p) && strings.Contains(p.Args, only) }
 	for pid, p := range procs {
-		if is(p) && !slices.ContainsFunc(ancestors(pid, procs), func(a *Proc) bool { return is(a) || !every && ours.MatchString(a.Args) }) {
+		if is(p) && !slices.ContainsFunc(ancestors(pid, procs), func(a *Proc) bool {
+			return is(a) || !every && ours.MatchString(a.Args) && strings.Contains(a.Args, only)
+		}) {
 			roots = append(roots, pid)
 		}
 	}
