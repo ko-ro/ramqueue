@@ -8,6 +8,8 @@ package main
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/param.h>
 #include <sys/sysctl.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/ps/IOPowerSources.h>
@@ -65,6 +67,14 @@ static int proc_usage(int pid, unsigned long long *start, unsigned long long *fo
 	*start = u.ri_proc_start_abstime;
 	*footprint = u.ri_phys_footprint;
 	*cpu = u.ri_user_time + u.ri_system_time + u.ri_child_user_time + u.ri_child_system_time;
+	return 0;
+}
+
+// The folder of a process as the kernel knows it: no folder is touched, so none can hang.
+static int proc_cwd(int pid, char *path, int size) {
+	struct proc_vnodepathinfo v;
+	if (proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &v, sizeof v) < (int)sizeof v) return -1;
+	strlcpy(path, v.pvi_cdir.vip_path, size);
 	return 0;
 }
 
@@ -263,7 +273,11 @@ func (m *Mac) commandLine(pid int) string {
 	if C.proc_args(C.int(pid), (*C.char)(unsafe.Pointer(&m.argbuf[0])), &size) != 0 || size < 4 {
 		return ""
 	}
-	return parseArgs(m.argbuf[:size])
+	args := strings.TrimSpace(parseArgs(m.argbuf[:size])) // npm writes a title over its line and leaves blanks behind it
+	if first, rest, _ := strings.Cut(args, " "); strings.HasSuffix(first, "/node") {
+		return strings.TrimSpace("node " + rest) // the same for a node by its full path
+	}
+	return args
 }
 
 // parseArgs reads KERN_PROCARGS2: the count, the path, zeros, then the arguments, each ended by a zero; the environment behind them
@@ -292,6 +306,15 @@ func parseArgs(b []byte) string {
 		b = b[end+1:]
 	}
 	return strings.ToValidUTF8(strings.Join(words, " "), "?")
+}
+
+// cwdOf is the folder of a process, "/" when it is not known.
+func cwdOf(pid int) string {
+	var path [C.MAXPATHLEN]C.char
+	if C.proc_cwd(C.int(pid), &path[0], C.MAXPATHLEN) != 0 || path[0] == 0 {
+		return "/"
+	}
+	return C.GoString(&path[0])
 }
 
 // Usage of one process: its start mark, memory footprint in GB (compressed memory too) and processor seconds with its ended children.

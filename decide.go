@@ -94,6 +94,7 @@ type Run struct {
 	Idle    float64     `json:"idle"`
 	Once    bool        `json:"once"` // it reads from a pipe or a file: a second start would find nothing
 	Tree    [][2]uint64 `json:"tree"`
+	Last    [2]float64  `json:"last"` // outside the queue: when its processor time was looked at, and how much it was
 }
 
 // Ghost is the place of a wait that was cut off.
@@ -118,6 +119,8 @@ type State struct {
 	Still    float64      `json:"still"`
 	Orphans  [][2]uint64  `json:"orphans"`
 	Mine     float64      `json:"mine"`
+
+	Databases map[string][2]float64 `json:"databases"` // bytes received, since when: a database without traffic is idle
 }
 
 func (e *Run) waited(now float64) float64 { return now - e.Asked }
@@ -403,6 +406,7 @@ func (st *State) enter(e *Run, now float64, byRun bool) {
 
 // Record is one line of the recorder.
 type Record struct {
+	Src     string    `json:"src,omitempty"`
 	At      float64   `json:"at"`
 	Kind    string    `json:"kind"`
 	Project string    `json:"project"`
