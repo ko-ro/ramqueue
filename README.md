@@ -116,3 +116,7 @@ The dashboard listens on this Mac only. It has no password, so other accounts of
 `go test .` takes half a minute. It starts real processes in a state folder of its own and needs node and git.
 
 The first version was written in Python and is on the branch [`first-version`](../../tree/first-version). Its recorded answers are in `testdata/`, and the Go version is checked against them.
+
+## License
+
+[MIT](LICENSE)
