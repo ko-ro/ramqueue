@@ -13,18 +13,33 @@ Five sessions start five test suites at the same moment. Memory runs out, the Ma
 
 ## Quick start
 
-You need a Mac with Apple silicon, Go 1.23 or newer and the Xcode command line tools.
+Tell Claude Code:
+
+> Install https://github.com/ko-ro/ramqueue on this Mac, follow its README.
+
+Or do it yourself:
 
 ```sh
 git clone https://github.com/ko-ro/ramqueue && cd ramqueue
 go build -ldflags "-s -w" -o ramqueue .
 ./ramqueue on      # adds the hook to ~/.claude/settings.json, after a copy of that file
+./ramqueue status  # it answers: done
 ./ramqueue dash    # the dashboard: http://127.0.0.1:4747
 ```
 
-Not sure yet? `./ramqueue on --beside` holds nobody and only writes down what it would have done. `./ramqueue off` takes the hook out again.
+It needs a Mac with Apple silicon and two things for the build:
 
-If you keep other settings files, name them: `./ramqueue on path/to/settings.json`.
+| Missing | Get it |
+|---|---|
+| Go 1.23 or newer | `brew install go` |
+| a C compiler (`clang`) | `xcode-select --install`. These are only the small command line tools, not the Xcode app; whoever has Homebrew has them already |
+
+After `on` the cloned folder can go: the program has its own copy in `~/.claude/ramqueue`.
+
+- **Not sure yet?** `./ramqueue on --beside` holds nobody and only writes down what it would have done.
+- **Other settings files?** Name them: `./ramqueue on path/to/settings.json`.
+- **Claude may not change its own settings?** Then type `! ./ramqueue on` in the session yourself.
+- **Out again:** `~/.claude/ramqueue/ramqueue off`.
 
 ## What you will see
 
