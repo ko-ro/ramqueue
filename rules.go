@@ -9,7 +9,7 @@ package main
 //   - Never allowed: jest or vitest loaded inside "node -e". Each forked worker inherits -e and starts a whole new run, a fork bomb.
 //
 // Go's regexp cannot look ahead or behind, so what may stand beside a match is asked in code after it. The answers are checked against
-// those of rules.py (testdata/record_text.py).
+// those of the Python version (testdata/commands.json.gz).
 
 import (
 	"hash/crc32"

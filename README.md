@@ -56,4 +56,4 @@ The numbers are constants at the top of [decide.go](decide.go).
 
 `go test .`: half a minute, with real processes (needs node and git) and a state folder of its own.
 
-The first version was written in Python and is still here (`ramqueue.py`, `rules.py`, `test_ramqueue.py`): the Go tests compare every decision with its recorded answers, `testdata/record.py` and `testdata/record_text.py` write them.
+The first version was written in Python; it is on the branch [`first-version`](../../tree/first-version). `testdata/` keeps its recorded answers, and the Go tests compare every decision with them. Where the two differ on purpose, the test says so.

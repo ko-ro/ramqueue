@@ -1,7 +1,7 @@
 package main
 
-// The decisions: no clock, no machine, no files in here. The same rules as in ramqueue.py, checked against its answers
-// (testdata/record.py).
+// The decisions: no clock, no machine, no files in here. The same rules as in the Python version, checked against its answers
+// (testdata/decisions.json.gz).
 
 import (
 	"fmt"

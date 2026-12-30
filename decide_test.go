@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The answers of ramqueue.py to the questions of its own tests and to made-up states: testdata/record.py.
+// The answers of the Python version (branch first-version) to the questions of its own tests and to made-up states.
 func TestDecidesLikePython(t *testing.T) {
 	raw, err := os.Open("testdata/decisions.json.gz")
 	if err != nil {

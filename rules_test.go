@@ -25,7 +25,7 @@ type said struct {
 	Lines   []uint32 `json:"lines"`
 }
 
-// What rules.py and ramqueue.py say about command lines: testdata/record_text.py. RAMQUEUE_COMMANDS: a file with such answers for other
+// What the Python version (branch first-version) says about command lines. RAMQUEUE_COMMANDS: a file with such answers for other
 // commands, one a line.
 func TestReadsCommandsLikePython(t *testing.T) {
 	var from io.Reader
