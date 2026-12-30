@@ -1,59 +1,103 @@
 # ramqueue
 
-Many Claude Code sessions on one Mac start test suites, builds and type checks at the same moment. Memory runs out, the Mac swaps and dies.
+**A queue for heavy commands, for people who run many Claude Code sessions on one Mac.**
 
-ramqueue is a hook in front of those commands. A heavy one starts when its memory is really free, otherwise it waits in a line. With it comes a dashboard for the moment when the Mac gets hot and you want to know why.
+Five sessions start five test suites at the same moment. Memory runs out, the Mac swaps, and everything stands still, you included. ramqueue sits in front of those commands: a heavy one starts when there is really memory for it, otherwise it waits its turn. Your sessions work as before and need not know about it.
 
-![The dashboard with invented runs](docs/dashboard.png)
+![The dashboard, with invented runs](docs/dashboard.png)
 
-## Install
+- **Nothing to change.** It is a hook of Claude Code. `npm test`, `tsc`, a build: Claude types them as always.
+- **It learns.** After a few runs it knows how much memory each command takes, and when.
+- **Light commands do not wait.** The hook answers `ls` in about 6 ms.
+- **No daemon, no admin rights, no network.** One program, one folder.
 
-One program, no daemon, no admin rights. macOS on Apple silicon (tried on an M3 Pro). To build it: Go 1.23 or newer and the command line tools of Xcode.
+## Quick start
+
+You need a Mac with Apple silicon, Go 1.23 or newer and the Xcode command line tools.
 
 ```sh
+git clone https://github.com/ko-ro/ramqueue && cd ramqueue
 go build -ldflags "-s -w" -o ramqueue .
-./ramqueue on                     # ~/.claude/settings.json
-./ramqueue on path/settings.json  # other settings files, any number of them
-./ramqueue off                    # the way back: no new command is held in any session
+./ramqueue on      # adds the hook to ~/.claude/settings.json, after a copy of that file
+./ramqueue dash    # the dashboard: http://127.0.0.1:4747
 ```
 
-`on` copies the program to `~/.claude/ramqueue`, tries the hook once, and only then adds it to the settings. Each settings file is copied beside itself first. `on --beside` holds nobody and only writes down what it would have said. From then on nothing is to be done: sessions type their commands as before.
+Not sure yet? `./ramqueue on --beside` holds nobody and only writes down what it would have done. `./ramqueue off` takes the hook out again.
+
+If you keep other settings files, name them: `./ramqueue on path/to/settings.json`.
+
+## What you will see
+
+Most of the time nothing. When a command has to wait, the session simply takes longer. `~/.claude/ramqueue/ramqueue status` says why:
+
+```
+free: 9.4 GB, 3.5 of 12 cores; pressure 1, swap 0.4 GB; kept for the person (at the Mac): 2 GB, 1 cores; mode on
+running  normal    4.1 min  6.7 of 8.5 GB  3.4 cores  unit of shop: npx vitest run
+running  normal    0.7 min  1.2 of 1.4 GB  0.9 cores  build of docs: npm run build
+waiting  normal    1.2 min  unit of payments: needs 9.0 GB, 5.9 free
+```
+
+After nine minutes the hook gives up and tells Claude the reason, so that it can come back later or run only the tests it needs. Its place in the line is kept for another 15 minutes.
 
 ## Commands
 
+`on` puts the program into `~/.claude/ramqueue`. Call it from there, or put that folder on your `PATH`.
+
 | Command | What it does |
 |---|---|
-| `ramqueue dash` | the dashboard, http://127.0.0.1:4747 (`/?demo` shows invented runs). It listens on this Mac only; other accounts of the same Mac can open it too |
-| `ramqueue status` | who runs, who waits and why, what is free, what holds memory for nothing |
-| `ramqueue mine 30` | the Mac is yours for 30 minutes: nothing heavy starts, what is on goes to its end. `ramqueue mine 0` ends it |
-| `ramqueue run -- <command>` | for a big run: waits for a place; when memory gets tight it is stopped and starts again by itself (not a command of unknown kind, nor one that reads from a pipe). A server it leaves behind is ended |
-| `ramqueue run --alone -- <command>` | for a measurement: nothing heavy runs beside it, for 20 minutes at most |
+| `ramqueue dash [port]` | the dashboard: processor, memory, heat, who runs and who waits. `/?demo` shows it with invented runs |
+| `ramqueue status` | the same in the terminal, and what holds memory for nothing |
+| `ramqueue mine 30` | the Mac is yours for 30 minutes: nothing heavy starts, what is on finishes. `mine 0` ends it |
+| `ramqueue run -- <command>` | for a long run: waits as long as it takes. When memory gets tight, it may be stopped and started again by itself |
+| `ramqueue run --alone -- <command>` | for a measurement: nothing heavy starts beside it for its first 20 minutes |
+| `ramqueue on`, `ramqueue off` | the hook in, the hook out |
 
-## What is heavy
+## What counts as heavy
 
-[rules.go](rules.go) says it, in a few patterns at its top. Known so far: jest, vitest, `npm/pnpm/yarn test`, `go test`, installs, `tsc` and builds of a whole project, playwright. A jest or vitest run of named test files, `tsc a.ts` and scripts whose name ends in `:fast` do not wait.
+| Waits | Does not wait |
+|---|---|
+| whole suites: jest, vitest, `npm`/`pnpm`/`yarn test`, `go test`, playwright | jest or vitest with named test files |
+| `tsc` for a whole project, builds | `tsc a.ts`, scripts whose name ends in `:fast` |
+| `npm`/`pnpm`/`yarn install` | everything else |
 
-Two more things it does: a `jest` call without a worker flag gets `--maxWorkers=4`, and jest or vitest inside `node -e` is refused, because every worker would start the whole run again.
+Two habits of jest are handled as well. A call without a worker flag gets `--maxWorkers=4`. And jest or vitest inside `node -e` is refused: every worker would start the whole run again.
 
-Rules of your own need no build: one a line in `~/.claude/ramqueue/rules`, see the top of [ownrules.go](ownrules.go).
+Your own rules go into `~/.claude/ramqueue/rules`, one a line, with no build:
+
+```
+heavy    node \S*/browser-tour\.mjs
+light    dist-test/\S+\.js
+```
+
+All the words it knows are at the top of [ownrules.go](ownrules.go).
 
 ## How it decides
 
-- **Who waits or runs does the work.** Every 2 seconds each of them looks at the Mac and changes one state file under one lock. It asks macOS directly, so one look costs about 9 ms of processor time: less than half a percent of a core.
-- **The first two runs go** whatever the estimates say, while macOS reports normal memory pressure and swap does not grow. Never more than six.
-- **From the third on, memory over time decides.** Each command is known by the memory curve of its last runs. What counts is what the running ones hold now and what their curves still add. 2 GB and one core stay for you while you are at the Mac, 1 GB when you are away.
-- **One line, by time.** A short run stands as if it had asked 30 minutes earlier, a release 10. Whoever does not fit may be passed, but only for its first 10 minutes, so nobody waits for ever. A project with nothing running goes before one that has a run on.
-- **When memory gets tight,** a run started by `ramqueue run` may be stopped, keeps its place and starts again; twice at most. Runs that came through the hook are never stopped.
-- **On battery:** below 30% one heavy run at a time, below 10% none.
-- **The hook waits nine minutes,** then refuses with the reason. The place in the line is kept for 15 minutes more.
-- **When the queue itself fails,** a simple limit of two runs takes over.
+1. **Two runs always go,** as long as macOS reports normal memory pressure and swap does not grow. There are never more than six.
+2. **From the third on, memory decides:** what the running ones hold now, plus what they will still take by the curves of their last runs.
+3. **Some of the Mac stays yours:** 2 GB and one core while you are at it, 1 GB when you are away.
+4. **The line is fair.** It goes by time, with a head start for short runs and releases. A small run may pass a big one that does not fit, but only for ten minutes.
+5. **When memory gets tight,** only runs started with `ramqueue run` may be stopped, twice at most. Those that came through the hook never are.
+6. **On battery** below 30% one heavy run goes at a time, below 10% none.
 
-What it writes down stays in `~/.claude/ramqueue`, readable by you only: the folder and project of each run, and of its command the names of tools, plain options and test paths. Every other word becomes "…", so a secret in it is not written. A checksum of the command stands beside it, to know it again.
+If the queue itself fails, a simple limit of two runs takes over. The numbers are constants at the top of [decide.go](decide.go).
 
-The numbers are constants at the top of [decide.go](decide.go).
+There is no process in the background that rules it all. Whoever waits or runs looks at the Mac every two seconds and changes one state file under a lock. That costs less than half a percent of a core.
 
-## Tests
+## Privacy
 
-`go test .`: half a minute, with real processes (needs node and git) and a state folder of its own.
+Nothing leaves your Mac. In `~/.claude/ramqueue`, readable by you only, it keeps the folder and project of each run, its memory and time, and its command with only tool names, plain options and test paths left in. Every other word becomes "…", so a token in a command is not written down.
 
-The first version was written in Python; it is on the branch [`first-version`](../../tree/first-version). `testdata/` keeps its recorded answers, and the Go tests compare every decision with them. Where the two differ on purpose, the test says so.
+The dashboard listens on this Mac only. It has no password, so other accounts of the same Mac can open it.
+
+## Limits
+
+- Only macOS on Apple silicon, tried on one Mac (M3 Pro, 36 GB).
+- It knows JavaScript, TypeScript and Go tools. For others write a rule.
+- The first runs of a new command are guesses. An unknown one may be given more memory than it needs, and then others wait longer than they should.
+
+## Development
+
+`go test .` takes half a minute. It starts real processes in a state folder of its own and needs node and git.
+
+The first version was written in Python and is on the branch [`first-version`](../../tree/first-version). Its recorded answers are in `testdata/`, and the Go version is checked against them.
