@@ -13,6 +13,9 @@ import (
 
 // The answers of the Python version (branch first-version) to the questions of its own tests and to made-up states.
 func TestDecidesLikePython(t *testing.T) {
+	was := aloneS
+	aloneS = 20 * 60
+	defer func() { aloneS = was }()
 	raw, err := os.Open("testdata/decisions.json.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -101,4 +104,15 @@ func empty(x any) any {
 		}
 	}
 	return x
+}
+
+func TestAloneIsForTenMinutes(t *testing.T) {
+	st := &State{Runs: []*Run{{ID: "a", State: "running", Alone: true, Cls: normal}, {ID: "b", State: "waiting", Cls: normal, Beat: 1e4, Asked: 1e4}}}
+	free := Moment{Avail: 30, Idle: 12, Pressure: 1}
+	for ago, want := range map[float64]string{9 * 60: "", 11 * 60: "b"} {
+		st.Runs[0].Started = 1e4 - ago
+		if id, why := st.next(free, 1e4); id != want {
+			t.Errorf("%v min after its start: next is %q, %v", ago/60, id, why)
+		}
+	}
 }

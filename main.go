@@ -29,7 +29,7 @@ const usageText = `usage:
   ramqueue run -- <command…>          for the big runs: waits for a place, runs the command, gives back its exit code; is stopped and
                                       started again by itself when the memory gets tight
   ramqueue run --alone -- <command…>  for a measurement: starts when nothing heavy is on, and nothing heavy starts beside it for its
-                                      first 20 minutes; says at the end whether it was alone
+                                      first 10 minutes; says at the end whether it was alone
   ramqueue mine <minutes>             the Mac is for the person: nothing heavy starts for so long (480 at most), what is on goes to
                                       its end; "mine 0" ends it
   ramqueue status                     who runs, who waits and why, what is free, who holds memory for nothing

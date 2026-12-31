@@ -64,7 +64,7 @@ After nine minutes the hook gives up and tells Claude the reason, so that it can
 | `ramqueue status` | the same in the terminal, and what holds memory for nothing |
 | `ramqueue mine 30` | the Mac is yours for 30 minutes: nothing heavy starts, what is on finishes. `mine 0` ends it |
 | `ramqueue run -- <command>` | for a long run: waits as long as it takes. When memory gets tight, it may be stopped and started again by itself |
-| `ramqueue run --alone -- <command>` | for a measurement: nothing heavy starts beside it for its first 20 minutes |
+| `ramqueue run --alone -- <command>` | for a measurement: nothing heavy starts beside it for its first 10 minutes. Not for ordinary tests: everybody else waits meanwhile |
 | `ramqueue on`, `ramqueue off` | the hook in, the hook out |
 
 ## What counts as heavy

@@ -27,7 +27,6 @@ const (
 	stopGapS   = 20.0      // between two stops, so that the first one has shown its effect
 	maxStops   = 2         // then the run is not stopped again
 	holdS      = 10 * 60.0 // whoever is first in line and waited this long is not passed any more
-	aloneS     = 20 * 60.0 // so long nothing starts beside a run that has the Mac alone, and so long the line stands still for one that waits
 	mineMax    = 8 * 60    // minutes the person can keep the Mac for in one go
 	freshOwner = 60.0      // a waiting owner that did not look for this long is passed over (suspended, not dead)
 	ghostS     = 15 * 60.0 // who asks again in this time after its wait was cut off has its old place
@@ -35,6 +34,10 @@ const (
 	shortMin   = 2.0
 	longMin    = 15.0
 )
+
+// So long nothing starts beside a run that has the Mac alone, and so long the line stands still for one that waits. The Python version had 20
+// minutes: its answers are checked with that (decide_test.go).
+var aloneS = 10 * 60.0
 
 const (
 	release = iota
