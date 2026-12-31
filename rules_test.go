@@ -202,3 +202,14 @@ func TestInstallsAndWorkersHoldAPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestANamedTsxOrJsxFileIsATargetedRun(t *testing.T) {
+	for _, c := range []string{"npx jest src/App.test.tsx", "npx vitest run src/Button.spec.jsx", "npx jest a.test.ts"} {
+		if _, waits, _ := judge(c); waits {
+			t.Errorf("%s waits like a whole suite", c)
+		}
+	}
+	if _, waits, _ := judge("npx jest src/"); !waits {
+		t.Error("a whole suite does not wait")
+	}
+}
