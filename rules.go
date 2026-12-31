@@ -20,7 +20,9 @@ import (
 
 // Where a command can start: at the beginning of a line or of a part of it (VAR=x may stand before it), or behind a runner.
 const (
-	behind  = `\b(?:npx(?:\s+-\S+)*|pnpm|yarn|exec|timeout\s+\d+)\s+|node_modules/\.bin/`
+	// node_modules/jest/bin/jest.js and node_modules/vitest/vitest.mjs started by node are jest and vitest too
+	behind = `\b(?:npx(?:\s+-\S+)*|pnpm|yarn|exec|timeout\s+\d+)\s+|node_modules/\.bin/` +
+		`|\bnode(?:\s+-\S+)*\s+\S*node_modules/(?:jest(?:-cli)?/bin/|vitest/)`
 	startAt = `(?:(?:^|[;&|(\n])\s*(?:[A-Za-z_]\w*=\S*\s+)*|` + behind + `)`
 	// npm, pnpm or yarn with their options, up to the name of the script
 	pm = `(?:npm|pnpm|yarn)\s+(?:(?:run|(?:--filter|-F|--prefix|--dir|-C|--workspace|-w)\s+\S+|-\S+)\s+)*`
@@ -42,6 +44,7 @@ var (
 	tsFile    = regexp.MustCompile(`^[^-\s]\S*\.[cm]?tsx?$`)
 	nodeEval  = regexp.MustCompile(`\bnode\b[^\n;&|]*?\s(?:-e|-p|--eval|--print)\b[^\n]*?(?:require|import)\s*\(\s*['"](?:jest-cli|jest|@jest/core|vitest)(?:/[^'"]*)?['"]`)
 	jestCall  = regexp.MustCompile(`(?:(` + behind + `)|(?:^|[;&|(\n])[ \t]*)jest`)
+	jsSuffix  = regexp.MustCompile(`^\.[cm]?js`) // node_modules/jest/bin/jest.js
 	workers   = regexp.MustCompile(`--maxWorkers|(?:^|\s)-w\s|--runInBand|(?:^|\s)-i(?:\s|$)`)
 	cmdEnd    = regexp.MustCompile(`;|&&|\|\|?|\n`) // 2>&1 is none
 	heredoc   = regexp.MustCompile(`<<(-?)[ \t]*(?:'([A-Za-z_][\w.-]*)'|"([A-Za-z_][\w.-]*)"|([A-Za-z_][\w.-]*))`)
@@ -300,17 +303,21 @@ func capJest(cmd, code string) string {
 	var out strings.Builder
 	data, last := dataSpans(code), 0
 	for _, m := range jestCall.FindAllStringSubmatchIndex(code, -1) {
-		if after := code[m[1]:]; after != "" && !strings.ContainsRune(" \t\n\r\f\v\\", rune(after[0])) { // "vitest|jest" in a grep is no call
+		end := m[1]
+		if m[2] >= 0 { // behind a runner the file may be named: node node_modules/jest/bin/jest.js
+			end += len(jsSuffix.FindString(code[end:]))
+		}
+		if after := code[end:]; after != "" && !strings.ContainsRune(" \t\n\r\f\v\\", rune(after[0])) { // "vitest|jest" in a grep is no call
 			continue
 		}
-		rest := strings.ReplaceAll(code[m[1]:callEnd(code, m[1])], "\\\n", " ")
+		rest := strings.ReplaceAll(code[end:callEnd(code, end)], "\\\n", " ")
 		// In heredoc text only a call behind a runner counts, a script there may run it; a bare "jest" is code of a test.
 		if m[2] < 0 && within(data, m[1]-len("jest")) {
 			continue
 		}
 		if !workers.MatchString(rest) {
-			out.WriteString(cmd[last:m[1]] + " --maxWorkers=4")
-			last = m[1]
+			out.WriteString(cmd[last:end] + " --maxWorkers=4")
+			last = end
 		}
 	}
 	return out.String() + cmd[last:]

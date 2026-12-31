@@ -202,3 +202,21 @@ func TestInstallsAndWorkersHoldAPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestJestAndVitestByTheirNodePathAreCalls(t *testing.T) {
+	for c, want := range map[string]string{
+		"node node_modules/jest/bin/jest.js":                           "node node_modules/jest/bin/jest.js --maxWorkers=4",
+		"node --experimental-vm-modules node_modules/jest/bin/jest.js": "node --experimental-vm-modules node_modules/jest/bin/jest.js --maxWorkers=4",
+		"node ./node_modules/jest-cli/bin/jest.js --runInBand":         "node ./node_modules/jest-cli/bin/jest.js --runInBand",
+		"node node_modules/vitest/vitest.mjs run":                      "node node_modules/vitest/vitest.mjs run",
+	} {
+		if _, waits, changed := judge(c); !waits || changed != want {
+			t.Errorf("%s: waits %v, becomes %s", c, waits, changed)
+		}
+	}
+	for _, c := range []string{"grep jest.js package.json", "cat node_modules/jest/bin/jest.js", "ls node_modules/vitest/"} {
+		if never, waits, changed := judge(c); never || waits || changed != c {
+			t.Errorf("%s: never %v, waits %v, becomes %s", c, never, waits, changed)
+		}
+	}
+}
