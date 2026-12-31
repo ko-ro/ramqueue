@@ -261,6 +261,7 @@ func (r *runner) done(exit *int, stopped bool) {
 		}
 		e.State, e.Stops, e.Had, e.Beat = "waiting", e.Stops+1, e.Had+now-e.Started, now
 		e.Mem, e.CPU, e.Idle, e.Tree = 0, 0, 0, nil
+		e.tookAtLeast(r.tree.peak)
 		return nil
 	})
 }

@@ -176,6 +176,14 @@ func (st *State) inLine(now float64) []*Run {
 	return line
 }
 
+// tookAtLeast: a run that was stopped comes back with what it has really held, when that is more than its plan. Else it would be let in
+// beside the same others again, and stopped again.
+func (e *Run) tookAtLeast(gb float64) {
+	if gb > e.GB {
+		e.GB, e.Curve = round(gb, 2), nil // no curve: that much all the time
+	}
+}
+
 // willHold: GB a run holds at this minute of its life by its learned curve, a step to each side taken in; its peak all the time
 // while no curve is known.
 func (e *Run) willHold(minute float64) float64 {

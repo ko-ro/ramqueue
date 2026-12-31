@@ -116,3 +116,22 @@ func TestAloneIsForTenMinutes(t *testing.T) {
 		}
 	}
 }
+
+func TestAStoppedRunAsksForWhatItHeld(t *testing.T) {
+	on := &Run{ID: "a", State: "running", Kind: "unit", Cls: normal, GB: 6, Curve: []float64{6}, Started: 1e4 - 60}
+	two := &Run{ID: "b", State: "running", Kind: "unit", Cls: normal, GB: 1, Curve: []float64{1}, Started: 1e4 - 60}
+	back := &Run{ID: "c", State: "waiting", Kind: "unit", Cls: normal, GB: 3.5, Curve: []float64{3.5, 3.5}, Beat: 1e4, Asked: 1e4 - 60}
+	st := &State{Runs: []*Run{on, two, back}}
+	free := Moment{Avail: 14, Idle: 12, Pressure: 1} // 7 go to the two that are on
+	if id, why := st.next(free, 1e4); id != "c" {
+		t.Fatalf("by its plan it fits: %q, %v", id, why)
+	}
+	back.tookAtLeast(3)
+	if back.GB != 3.5 || back.Curve == nil {
+		t.Error("less than the plan changes nothing")
+	}
+	back.tookAtLeast(7.3)
+	if id, _ := st.next(free, 1e4); id != "" || back.willHold(0) != 7.3 {
+		t.Errorf("it took 7.3 GB and is let in again: %q, %v", id, back.willHold(0))
+	}
+}
