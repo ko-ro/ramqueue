@@ -37,7 +37,7 @@ var (
 	testScript  = regexp.MustCompile(`\b` + pm + `(test\b[\w:-]*|[\w:-]*test:(?:unit|integration)[\w:-]*)`)
 	buildScript = regexp.MustCompile(`\b` + pm + `([\w:-]*(?:build|typecheck|type-check)[\w:-]*)|` + startAt + `next\s+build\b|\bplaywright\s+test\b`)
 	// Aimed at named files: seconds, a few workers.
-	targeted  = regexp.MustCompile(`\.(?:spec|test)\.[cm]?[jt]s\b|--runTestsByPath|(?:^|\s)-t\s|--testNamePattern`)
+	targeted  = regexp.MustCompile(`\.(?:spec|test)\.[cm]?[jt]sx?\b|--runTestsByPath|(?:^|\s)-t\s|--testNamePattern`)
 	tscCall   = regexp.MustCompile(startAt + "tsc")
 	tsFile    = regexp.MustCompile(`^[^-\s]\S*\.[cm]?tsx?$`)
 	nodeEval  = regexp.MustCompile(`\bnode\b[^\n;&|]*?\s(?:-e|-p|--eval|--print)\b[^\n]*?(?:require|import)\s*\(\s*['"](?:jest-cli|jest|@jest/core|vitest)(?:/[^'"]*)?['"]`)
