@@ -13,9 +13,9 @@ import (
 
 // The answers of the Python version (branch first-version) to the questions of its own tests and to made-up states.
 func TestDecidesLikePython(t *testing.T) {
-	was := aloneS
-	aloneS = 20 * 60
-	defer func() { aloneS = was }()
+	was, from := aloneS, stopsFrom
+	aloneS, stopsFrom = 20*60, 0
+	defer func() { aloneS, stopsFrom = was, from }()
 	raw, err := os.Open("testdata/decisions.json.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -133,5 +133,16 @@ func TestAStoppedRunAsksForWhatItHeld(t *testing.T) {
 	back.tookAtLeast(7.3)
 	if id, _ := st.next(free, 1e4); id != "" || back.willHold(0) != 7.3 {
 		t.Errorf("it took 7.3 GB and is let in again: %q, %v", id, back.willHold(0))
+	}
+}
+
+func TestWhoHoldsLittleIsNotStopped(t *testing.T) {
+	small := &Run{ID: "small", State: "running", Kind: "unit", Cls: long, Mem: .4, Started: 1}
+	big := &Run{ID: "big", State: "running", Kind: "unit", Cls: normal, Mem: 11, Started: 5000}
+	if v := (&State{Runs: []*Run{small, big}}).victim(1e4); v != big {
+		t.Errorf("%v is stopped", v)
+	}
+	if v := (&State{Runs: []*Run{small}}).victim(1e4); v != nil {
+		t.Errorf("%s is stopped for 0.4 GB", v.ID)
 	}
 }

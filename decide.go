@@ -39,6 +39,9 @@ const (
 // minutes: its answers are checked with that (decide_test.go).
 var aloneS = 10 * 60.0
 
+// A run that holds less GB is not stopped. The Python version looked at no memory here.
+var stopsFrom = 1.0
+
 const (
 	release = iota
 	short
@@ -329,14 +332,15 @@ func (st *State) next(m Moment, now float64) (string, map[string]string) {
 }
 
 // victim: the run to stop, only of those that "run" started: the lowest class, then the one that loses least. Never an unknown command
-// (it may not bear a second start), never one that reads from a pipe, never one that was stopped twice, never two at a time.
+// (it may not bear a second start), never one that reads from a pipe, never one that was stopped twice, never two at a time. Nor one that
+// holds little: that frees nothing, and threw away an hour of tests once.
 func (st *State) victim(now float64) *Run {
 	if now-st.Stopped < stopGapS {
 		return nil
 	}
 	var v *Run
 	for _, e := range st.Runs {
-		if e.State == "running" && e.Kind != "other" && !e.Once && e.Stops < maxStops &&
+		if e.State == "running" && e.Mem >= stopsFrom && e.Kind != "other" && !e.Once && e.Stops < maxStops &&
 			(v == nil || e.Cls > v.Cls || e.Cls == v.Cls && e.Started > v.Started) {
 			v = e
 		}

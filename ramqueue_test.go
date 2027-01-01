@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -195,12 +196,22 @@ func TestWaitsForMemory(t *testing.T) {
 	w.contains(s.err.String(), "place 1 of 1 (normal): needs 3.0 GB, 0.0 free")
 }
 
+// A command that holds more than stopsFrom for some seconds.
+const holds = `node -e "const b = Buffer.alloc(13e8, 1); setTimeout(() => b.length, 6000)"`
+
+func (w *world) holdsMuch() bool {
+	var st State
+	json.Unmarshal([]byte(w.read("state.json")), &st)
+	return slices.ContainsFunc(st.Runs, func(e *Run) bool { return e.Mem >= stopsFrom })
+}
+
 func TestATightMacStopsARunAndItStartsAgain(t *testing.T) {
 	w := newWorld(t)
-	s := w.run("sh", "-c", "echo x >> n; echo started; sleep 6; exit 5", "vitest")
+	s := w.run("sh", "-c", "echo x >> n; echo started; "+holds+"; exit 5", "vitest")
 	w.until("it is on", func() bool { return w.read("n") == "x\n" })
 	unknown := w.run("sh", "-c", "echo x >> u; sleep 8")
 	w.until("both are on", w.has("running", 2))
+	w.until("its memory is seen", w.holdsMuch)
 	w.machine(`"pressure":4`)
 	w.until("it is stopped", w.has("waiting", 1))
 	w.machine("")
@@ -214,8 +225,9 @@ func TestATightMacStopsARunAndItStartsAgain(t *testing.T) {
 
 func TestARunThatReadsFromAPipeIsNotStopped(t *testing.T) {
 	w := newWorld(t)
-	s := w.start("sh", "-c", `echo in | "$0" run -- sh -c 'cat; echo x >> n; sleep 6' vitest`, program)
+	s := w.start("sh", "-c", `echo in | "$0" run -- sh -c 'cat; echo x >> n; `+holds+`' vitest`, program)
 	w.until("it is on", func() bool { return w.read("n") != "" && strings.Contains(w.read("state.json"), `"once":true`) })
+	w.until("its memory is seen", w.holdsMuch)
 	w.machine(`"pressure":4`)
 	w.equal(w.code(s), 0)
 	w.equal(w.read("n"), "x\n")
