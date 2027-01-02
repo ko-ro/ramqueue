@@ -155,3 +155,23 @@ func TestBelowTwentyPercentNothingStarts(t *testing.T) {
 		}
 	}
 }
+
+func TestAGuessSettlesAfterFiveMinutes(t *testing.T) {
+	plan := []float64{7.66, 7.66}
+	for _, c := range []struct {
+		known         int
+		peak, minutes float64
+		want          float64
+	}{{0, 1, 4, 7.66}, {0, 1, 6, 3}, {0, 3, 7, 7}, {0, 9, 8, 7.66}, {3, 1, 6, 7.66}} {
+		e := &Run{Known: c.known, GB: 3, Curve: []float64{3, 3}} // as an earlier look left it
+		if c.known >= 3 || c.minutes < 5 {
+			e.GB, e.Curve = 7.66, plan
+		}
+		if e.settles(7.66, plan, c.peak, c.minutes); e.GB != c.want || e.willHold(c.minutes) != c.want {
+			t.Errorf("%+v: %v GB, %v", c, e.GB, e.Curve)
+		}
+	}
+	if plan[0] != 7.66 {
+		t.Error("the first plan is lost")
+	}
+}

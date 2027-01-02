@@ -20,6 +20,7 @@ type runner struct {
 	got    chan os.Signal
 	sig    syscall.Signal // the signal that ends us, 0: none yet
 	tree   *tree          // the processes of the attempt that is on
+	began  *Run           // the plan that attempt began with
 	toldAt time.Time
 	told   string
 }
@@ -127,7 +128,7 @@ func (r *runner) attempt() int {
 		}
 	}
 	p, t := &r.place, newTree(cmd.Process.Pid)
-	r.tree = t
+	r.tree, r.began = t, nil
 	stop, hard, blind, beside := false, false, p.e == nil || p.errors > 0, map[string]bool{}
 	for !over() && r.sig == 0 && !stop {
 		var err error
@@ -215,6 +216,10 @@ func (r *runner) look(beside map[string]bool) (stop, hard bool, err error) {
 			e.State, e.Started = "running", t.t0
 		}
 		e.Beat, e.Once, e.Mem, e.CPU, e.Idle, e.Tree = at, p.once, round(t.mem, 2), round(t.cpu, 2), t.idle, t.marks()
+		if r.began == nil {
+			r.began = &Run{GB: e.GB, Curve: e.Curve}
+		}
+		e.settles(r.began.GB, r.began.Curve, t.peak, (at-t.t0)/60)
 		st.see(others, p.meter.procs, at)
 		for _, o := range st.running() {
 			if o.ID != e.ID {

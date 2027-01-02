@@ -185,6 +185,19 @@ func (st *State) inLine(now float64) []*Run {
 	return line
 }
 
+// settles: the plan of a command that is not known yet is a guess. After five minutes it has shown what it takes: of 296 such runs one grew
+// past twice its peak so far and 1 GB. gb and curve: the plan it began with, so that a run that grows gets its room back.
+func (e *Run) settles(gb float64, curve []float64, peak, minutes float64) {
+	if e.Known >= 3 || minutes < 5 {
+		return
+	}
+	most := round(2*peak+1, 2)
+	e.GB, e.Curve = min(gb, most), slices.Clone(curve)
+	for i, v := range e.Curve {
+		e.Curve[i] = min(v, most)
+	}
+}
+
 // tookAtLeast: a run that was stopped comes back with what it has really held, when that is more than its plan. Else it would be let in
 // beside the same others again, and stopped again.
 func (e *Run) tookAtLeast(gb float64) {
