@@ -39,6 +39,12 @@ const (
 // minutes: its answers are checked with that (decide_test.go).
 var aloneS = 10 * 60.0
 
+// Without a charger nothing heavy starts below this charge in %: what is left is for the person. The Python version went on down to 10, and a
+// night of tests emptied the battery.
+var emptyAt = 20
+
+const oneAt = 30 // below it one heavy run at a time
+
 // A run that holds less GB is not stopped. The Python version looked at no memory here.
 var stopsFrom = 1.0
 
@@ -282,9 +288,9 @@ func (st *State) next(m Moment, now float64) (string, map[string]string) {
 		}
 	}
 	most := math.MaxInt // without a charger only so many heavy runs at once
-	if m.Battery != nil && *m.Battery < 10 {
+	if m.Battery != nil && *m.Battery < emptyAt {
 		most = 0
-	} else if m.Battery != nil && *m.Battery < 30 {
+	} else if m.Battery != nil && *m.Battery < oneAt {
 		most = 1
 	}
 	busy, calm := len(running), now-st.Tight >= calmS

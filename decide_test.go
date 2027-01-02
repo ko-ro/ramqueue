@@ -13,9 +13,9 @@ import (
 
 // The answers of the Python version (branch first-version) to the questions of its own tests and to made-up states.
 func TestDecidesLikePython(t *testing.T) {
-	was, from := aloneS, stopsFrom
-	aloneS, stopsFrom = 20*60, 0
-	defer func() { aloneS, stopsFrom = was, from }()
+	was, from, below := aloneS, stopsFrom, emptyAt
+	aloneS, stopsFrom, emptyAt = 20*60, 0, 10
+	defer func() { aloneS, stopsFrom, emptyAt = was, from, below }()
 	raw, err := os.Open("testdata/decisions.json.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -144,5 +144,14 @@ func TestWhoHoldsLittleIsNotStopped(t *testing.T) {
 	}
 	if v := (&State{Runs: []*Run{small}}).victim(1e4); v != nil {
 		t.Errorf("%s is stopped for 0.4 GB", v.ID)
+	}
+}
+
+func TestBelowTwentyPercentNothingStarts(t *testing.T) {
+	st := &State{Runs: []*Run{{ID: "a", State: "waiting", Cls: normal, GB: 1, Beat: 1e4, Asked: 1e4}}}
+	for charge, want := range map[int]string{19: "", 20: "a", 29: "a"} {
+		if id, why := st.next(Moment{Avail: 30, Idle: 12, Pressure: 1, Battery: &charge}, 1e4); id != want {
+			t.Errorf("%d%%: next is %q, %v", charge, id, why)
+		}
 	}
 }

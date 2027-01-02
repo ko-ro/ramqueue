@@ -93,7 +93,7 @@ All the words it knows are at the top of [ownrules.go](ownrules.go).
 3. **Some of the Mac stays yours:** 2 GB and one core while you are at it, 1 GB when you are away.
 4. **The line is fair.** It goes by time, with a head start for short runs and releases. A small run may pass a big one that does not fit, but only for ten minutes.
 5. **When memory gets tight,** only runs started with `ramqueue run` may be stopped, twice at most. Those that came through the hook never are.
-6. **On battery** below 30% one heavy run goes at a time, below 10% none.
+6. **On battery** below 30% one heavy run goes at a time, below 20% none starts.
 
 If the queue itself fails, a simple limit of two runs takes over. The numbers are constants at the top of [decide.go](decide.go).
 
